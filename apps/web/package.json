@@ -11,6 +11,7 @@
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1157.0",
     "@aws-sdk/s3-request-presigner": "^3.1157.0",
+    "@mediapipe/tasks-vision": "0.10.21",
     "@node-rs/argon2": "^2.0.0",
     "@tailwindcss/postcss": "^4.3.3",
     "@voiceai/auth": "workspace:*",
