@@ -379,6 +379,20 @@
       "when": 1794821472005,
       "tag": "0053_cashfree_gateway",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1794821532005,
+      "tag": "0054_post_call_sequence_rules",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1794821592005,
+      "tag": "0055_post_call_recall",
+      "breakpoints": true
     }
   ]
 }

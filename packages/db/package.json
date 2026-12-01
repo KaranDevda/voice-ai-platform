@@ -13,7 +13,8 @@
     "provision": "tsx src/provision.ts",
     "test": "vitest run",
     "seed-demo": "tsx src/seed-demo.ts",
-    "demo:code": "tsx src/demo-code.ts"
+    "demo:code": "tsx src/demo-code.ts",
+    "demo:post-call": "tsx src/demo-post-call.ts"
   },
   "dependencies": {
     "@voiceai/auth": "workspace:*",
