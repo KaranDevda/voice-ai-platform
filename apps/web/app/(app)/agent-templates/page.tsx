@@ -73,9 +73,9 @@ export default function AgentTemplatesPage() {
       const res = await fetch("/api/agent-profiles", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(t),
+        body: JSON.stringify({ name: t.name, instructions: t.instructions, knowledgeText: t.knowledge }),
       });
-      if (!res.ok) { const b = await res.json().catch(() => ({})); setNote(b.message ?? "Could not create agent from template"); return; }
+      if (!res.ok) { const b = await res.json().catch(() => ({})); setNote(b.message ?? (res.status === 409 ? `“${t.name}” already exists. Open it in the Agent console.` : b.error === "invalid_request" ? "The template data was rejected. Please report this." : "Could not create agent from template")); return; }
       setNote(`Created “${t.name}”. Open it in the Agent console.`);
       void fetch("/api/agent-profiles").then((r) => r.ok ? r.json() : []).then((d: Profile[]) => setProfiles(d ?? []));
     } finally { setBusy((b) => new Set([...b].filter((x) => x !== t.name))); }
@@ -128,7 +128,7 @@ export default function AgentTemplatesPage() {
                 {profiles.map((p) => (
                   <Tr key={p.id}>
                     <Td className="font-medium">{p.name}</Td>
-                    <Td className="text-xs text-muted-foreground">{formatDate(p.createdAt, lang)}</Td>
+                    <Td className="text-xs text-muted-foreground">{p.createdAt ? formatDate(p.createdAt, lang) : "—"}</Td>
                     <Td className="text-end">
                       <Link href="/agent-console" className="text-decoration-none"><Button size="sm" variant="outline">Open</Button></Link>{" "}
                       <Button size="sm" variant="outline" disabled={busy.has(p.id)} onClick={() => void removeProfile(p.id)}>{busy.has(p.id) ? "…" : "Delete"}</Button>
