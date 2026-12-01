@@ -14,7 +14,7 @@ export async function GET() {
   if (user instanceof Response) return user;
   try {
     const profiles = await listAgentProfiles(getDb(), user);
-    return Response.json(profiles.map(({ id, name }) => ({ id, name })));
+    return Response.json(profiles.map(({ id, name, createdAt }) => ({ id, name, createdAt })));
   } catch (err) { return toResponse(err); }
 }
 

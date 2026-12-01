@@ -104,7 +104,7 @@ export async function listCampaignTemplates(db: Db, actor: AuthUser) {
 export async function listAgentProfiles(db: Db, actor: AuthUser) {
   assertAuthorized(actor, "calls.place");
   return withOrg(db, actor.orgId, (tx) => tx.select({
-    id: agentProfiles.id, name: agentProfiles.name, instructions: agentProfiles.instructions, knowledgeText: agentProfiles.knowledgeText,
+    id: agentProfiles.id, name: agentProfiles.name, instructions: agentProfiles.instructions, knowledgeText: agentProfiles.knowledgeText, createdAt: agentProfiles.createdAt,
   }).from(agentProfiles).orderBy(agentProfiles.name).limit(100));
 }
 
@@ -124,6 +124,9 @@ export async function createAgentProfile(db: Db, actor: AuthUser, input: AgentPr
   assertAuthorized(actor, "calls.place");
   const { name, instructions, knowledgeText } = normalizeAgentProfileInput(input);
   return withOrg(db, actor.orgId, async (tx) => {
+    const [duplicate] = await tx.select({ id: agentProfiles.id }).from(agentProfiles)
+      .where(and(eq(agentProfiles.orgId, actor.orgId), eq(agentProfiles.name, name))).limit(1);
+    if (duplicate) throw new CampaignError("an agent profile with this name already exists");
     const [row] = await tx.insert(agentProfiles).values({ orgId: actor.orgId, name, instructions, knowledgeText, createdBy: actor.id }).returning({ id: agentProfiles.id, name: agentProfiles.name });
     await writeAudit(tx, { orgId: actor.orgId, actorUserId: actor.id, action: "agent_profile.create", entity: "agent_profiles", entityId: row!.id, after: { name } });
     return row!;
