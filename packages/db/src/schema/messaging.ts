@@ -2,6 +2,7 @@ import { index, integer, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg
 import { createdAt, id, orgIsolationPolicy, tstz } from "./_common";
 import { leads } from "./crm";
 import { organizations, users } from "./org";
+import { campaigns } from "./campaigns";
 
 export const SMS_STATUSES = ["queued", "sending", "sent", "failed", "received"] as const;
 export const ENROLLMENT_STATUSES = ["active", "paused", "completed", "stopped"] as const;
@@ -85,4 +86,21 @@ export const smsTemplates = pgTable(
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("sms_templates_org_name_uq").on(t.orgId, t.name), orgIsolationPolicy()],
+).enableRLS();
+
+/** After a call is analysed, a lead whose status is `status` is enrolled in `sequenceId` automatically. One rule per status per organisation. */
+export const POST_CALL_RULE_STATUSES = ["contacted", "interested", "callback_requested", "not_interested"] as const;
+export const postCallSequenceRules = pgTable(
+  "post_call_sequence_rules",
+  {
+    id: id(),
+    orgId: uuid("org_id").notNull().references(() => organizations.id),
+    status: text("status", { enum: POST_CALL_RULE_STATUSES }).notNull(),
+    sequenceId: uuid("sequence_id").references(() => sequences.id, { onDelete: "cascade" }),
+    /** Call the lead again in this campaign, this many minutes after the call (both set, or neither). */
+    recallCampaignId: uuid("recall_campaign_id").references(() => campaigns.id, { onDelete: "set null" }),
+    recallAfterMin: integer("recall_after_min"),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("post_call_sequence_rules_uq").on(t.orgId, t.status), orgIsolationPolicy()],
 ).enableRLS();

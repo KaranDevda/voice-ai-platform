@@ -1,9 +1,10 @@
-import { and, eq, isNotNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { assertAuthorized, type AuthUser } from "@voiceai/auth";
 import { decideStatusChange, type CallAnalysis, type LeadStatus, type TranscriptSegment } from "@voiceai/shared";
 import { writeAudit } from "./audit";
 import { withOrg, type Db } from "./client";
-import { callAnalysisAttempts, callInsights, callLogs, callTranscripts, leadStatusHistory, leads } from "./schema";
+import { assertKyc } from "./platform-admin";
+import { auditLogs, callAnalysisAttempts, callInsights, callLogs, callTranscripts, campaignTargets, campaigns, leadStatusHistory, leads, postCallSequenceRules, sequenceEnrollments, sequences } from "./schema";
 
 export interface PendingCall { callLogId: string; orgId: string }
 
@@ -30,6 +31,9 @@ export async function loadCallForAnalysis(db: Db, p: PendingCall): Promise<CallT
   });
 }
 
+/** A lead is called again automatically at most this many times. */
+export const MAX_AUTO_RECALLS = 3;
+
 export type StatusOutcome = "applied" | "queued" | "none";
 
 /**
@@ -37,7 +41,7 @@ export type StatusOutcome = "applied" | "queued" | "none";
  * enough (and the status is one it may set), and Do Not Disturb when the caller clearly asked not to be called again. Safe to run twice:
  * a call that already has insights is left alone.
  */
-export async function saveAnalysis(db: Db, p: PendingCall, a: CallAnalysis, modelVersion: string): Promise<{ saved: boolean; status: StatusOutcome; dndSet: boolean; rerun?: boolean }> {
+export async function saveAnalysis(db: Db, p: PendingCall, a: CallAnalysis, modelVersion: string): Promise<{ saved: boolean; status: StatusOutcome; dndSet: boolean; rerun?: boolean; enrolled?: boolean; recallAt?: Date | null }> {
   return withOrg(db, p.orgId, async (tx) => {
     const [call] = await tx.select({ id: callLogs.id, teamId: callLogs.teamId, leadId: callLogs.leadId }).from(callLogs).where(eq(callLogs.id, p.callLogId));
     if (!call) return { saved: false, status: "none", dndSet: false };
@@ -59,7 +63,7 @@ export async function saveAnalysis(db: Db, p: PendingCall, a: CallAnalysis, mode
     if (!inserted.length) return { saved: false, status: "none", dndSet: false };
     await tx.delete(callAnalysisAttempts).where(eq(callAnalysisAttempts.callLogId, call.id));
 
-    let status: StatusOutcome = "none", dndSet = false;
+    let status: StatusOutcome = "none", dndSet = false, enrolled = false, recallAt: Date | null = null;
     if (call.leadId) {
       const [lead] = await tx.select({ status: leads.status, dnd: leads.dndFlag, teamId: leads.teamId }).from(leads).where(eq(leads.id, call.leadId)).for("update");
       if (lead) {
@@ -76,9 +80,46 @@ export async function saveAnalysis(db: Db, p: PendingCall, a: CallAnalysis, mode
           await writeAudit(tx, { orgId: p.orgId, teamId: lead.teamId, action: "lead.dnd_auto_set", entity: "leads", entityId: call.leadId, after: { callLogId: call.id, reason: "caller asked not to be called again" } });
           dndSet = true;
         }
+        // The automatic follow-up: start the sequence the organisation chose for the lead's status now. Never for a lead on Do Not Disturb,
+        // without consent, or when the organisation's KYC is outstanding; a lead already in that sequence is left as is.
+        const finalStatus = status === "applied" && a.suggestedStatus ? a.suggestedStatus : lead.status;
+        const [full] = await tx.select({ consent: leads.consentStatus }).from(leads).where(eq(leads.id, call.leadId));
+        const dnd = lead.dnd || dndSet;
+        if (!dnd && full && full.consent !== "denied" && full.consent !== "withdrawn") {
+          const [rule] = await tx.select({ sequenceId: postCallSequenceRules.sequenceId, recallCampaignId: postCallSequenceRules.recallCampaignId, recallAfterMin: postCallSequenceRules.recallAfterMin })
+            .from(postCallSequenceRules).where(and(eq(postCallSequenceRules.orgId, p.orgId), eq(postCallSequenceRules.status, finalStatus as never)));
+          let kycOk = true;
+          try { if (rule) await assertKyc(tx, p.orgId); } catch { kycOk = false; }
+          if (rule && kycOk && rule.sequenceId) {
+            const [seq] = await tx.select({ id: sequences.id }).from(sequences).where(and(eq(sequences.id, rule.sequenceId), eq(sequences.status, "active")));
+            if (seq) {
+              const added = await tx.insert(sequenceEnrollments).values({ orgId: p.orgId, sequenceId: rule.sequenceId, leadId: call.leadId }).onConflictDoNothing().returning({ id: sequenceEnrollments.id });
+              if (added.length) {
+                enrolled = true;
+                await writeAudit(tx, { orgId: p.orgId, teamId: lead.teamId, action: "sequence.auto_enroll", entity: "sequences", entityId: rule.sequenceId, after: { leadId: call.leadId, callLogId: call.id, status: finalStatus } });
+              }
+            }
+          }
+          // Call the lead again, in the chosen campaign, after the chosen wait. At most MAX_AUTO_RECALLS times per lead, so a lead is never chased for ever.
+          if (rule && kycOk && rule.recallCampaignId && rule.recallAfterMin) {
+            const [camp] = await tx.select({ id: campaigns.id }).from(campaigns).where(and(eq(campaigns.id, rule.recallCampaignId), inArray(campaigns.status, ["scheduled", "running", "paused"])));
+            const [{ n } = { n: 0 }] = await tx.select({ n: sql<number>`count(*)::int` }).from(auditLogs).where(and(eq(auditLogs.action, "call.auto_recall"), eq(auditLogs.entityId, call.leadId)));
+            if (camp && n < MAX_AUTO_RECALLS) {
+              const at = new Date(Date.now() + rule.recallAfterMin * 60_000);
+              const [existing] = await tx.select({ id: campaignTargets.id, status: campaignTargets.status }).from(campaignTargets).where(and(eq(campaignTargets.campaignId, camp.id), eq(campaignTargets.leadId, call.leadId)));
+              let booked = false;
+              if (!existing) { await tx.insert(campaignTargets).values({ orgId: p.orgId, campaignId: camp.id, leadId: call.leadId, nextAttemptAt: at }); booked = true; }
+              else if (existing.status !== "pending" && existing.status !== "calling") { await tx.update(campaignTargets).set({ status: "pending", nextAttemptAt: at, lastError: null }).where(eq(campaignTargets.id, existing.id)); booked = true; }
+              if (booked) {
+                recallAt = at;
+                await writeAudit(tx, { orgId: p.orgId, teamId: lead.teamId, action: "call.auto_recall", entity: "leads", entityId: call.leadId, after: { campaignId: camp.id, callLogId: call.id, at: at.toISOString(), status: finalStatus } });
+              }
+            }
+          }
+        }
       }
     }
-    return { saved: true, status, dndSet };
+    return { saved: true, status, dndSet, enrolled, recallAt };
   });
 }
 

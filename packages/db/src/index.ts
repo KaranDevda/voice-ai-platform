@@ -11,6 +11,7 @@ export * from "./studio";
 export * from "./call-records";
 export * from "./mobile";
 export * from "./post-call";
+export * from "./post-call-rules";
 export * from "./contacts";
 export * from "./campaigns";
 export * from "./phone-config";
