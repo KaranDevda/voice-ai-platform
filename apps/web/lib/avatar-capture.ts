@@ -101,7 +101,17 @@ export async function captureAvatar(file: File, onProgress?: (p: number) => void
       source = "video";
       const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = url;
       await new Promise<void>((res, rej) => { v.onloadeddata = () => res(); v.onerror = () => rej(new Error("This video could not be read. Use an MP4 or WebM.")); });
-      if (!(v.duration > 0.5) || !v.videoWidth) throw new Error("The video is too short or has no picture.");
+      // Browser-made recordings (webm) report an infinite length until the end is reached once: jump there, wait for the real length, come back.
+      if (!Number.isFinite(v.duration)) {
+        await new Promise<void>((res) => {
+          const done = () => { if (Number.isFinite(v.duration)) { v.removeEventListener("durationchange", done); v.removeEventListener("timeupdate", done); res(); } };
+          v.addEventListener("durationchange", done); v.addEventListener("timeupdate", done);
+          v.currentTime = 1e101;
+          setTimeout(res, 4000);
+        });
+        v.currentTime = 0;
+      }
+      if (!Number.isFinite(v.duration) || !(v.duration > 0.5) || !v.videoWidth) throw new Error("The video is too short or has no picture.");
       const n = Math.min(SAMPLES, Math.max(6, Math.floor(v.duration * 3)));
       for (let i = 0; i < n; i++) {
         await seek(v, Math.min(v.duration - 0.05, ((i + 0.5) / n) * v.duration));
