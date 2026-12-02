@@ -18,6 +18,7 @@ export function AvatarVideoMaker({ avatars, voices }: { avatars: VideoAvatar[]; 
   const [script, setScript] = useState("");
   const [phase, setPhase] = useState<"idle" | "loading" | "voice" | "rendering" | "recording">("idle");
   const [error, setError] = useState("");
+  const [note, setNote] = useState("");
   const [video, setVideo] = useState<{ url: string; ext: string } | null>(null);
   const avatar = avatars.find((a) => a.id === avatarId);
   const [link, setLink] = useState("");   // the GPU avatar server (same link the Live page uses); empty = browser avatar
@@ -36,13 +37,18 @@ export function AvatarVideoMaker({ avatars, voices }: { avatars: VideoAvatar[]; 
   async function make() {
     const el = canvas.current;
     if (!el || !avatarId || !script.trim() || !voice) return;
-    setError(""); setVideo(null); setPhase("loading");
+    setError(""); setNote(""); setVideo(null); setPhase("loading");
     let ctx: AudioContext | null = null;
     try {
       stream.current?.destroy(); stream.current = null;
       const photo = await fetch(`/api/avatars/${avatarId}`).then((r) => { if (!r.ok) throw new Error("The avatar image could not be loaded."); return r.blob(); });
       // With a GPU link the real lip-sync model (MuseTalk) draws the mouth; without one the browser draws it.
-      const s = gpu ? await AvatarStream.connect(link, photo, el) : await AvatarStream.local(photo, el); stream.current = s;
+      let useGpu = gpu;
+      if (gpu) {   // is the GPU server answering? (Colab stops after a while, and then its link returns a Cloudflare error)
+        try { const r = await fetch(`${new URL(link.trim()).origin}/health`, { signal: AbortSignal.timeout(8000) }); useGpu = r.ok; } catch { useGpu = false; }
+        if (!useGpu) setNote("The GPU avatar server is not answering (the Colab notebook has stopped, so its link is dead), so the browser avatar was used. For real lip-sync, run the Colab notebook again and paste the new AVATAR_URL link above.");
+      }
+      const s = useGpu ? await AvatarStream.connect(link, photo, el) : await AvatarStream.local(photo, el); stream.current = s;
       setPhase("voice");
       const res = await fetch("/api/studio/speak", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: script.trim(), voice }) });
       if (!res.ok) { const j = await res.json().catch(() => ({})) as { message?: string; error?: string }; throw new Error(j.message ?? j.error ?? `The voice could not be made (HTTP ${res.status}).`); }
@@ -57,7 +63,7 @@ export function AvatarVideoMaker({ avatars, voices }: { avatars: VideoAvatar[]; 
       const done = new Promise<void>((r) => { rec.onstop = () => r(); });
       const mono = decoded.getChannelData(0), rate = decoded.sampleRate;
       let at = ctx.currentTime + 0.4;
-      if (gpu) {
+      if (useGpu) {
         // Draw every frame on the GPU first (nothing is shown yet), then play voice and picture together: no waiting, no stops.
         setPhase("rendering");
         const pcm = new Int16Array(mono.length);
@@ -103,6 +109,7 @@ export function AvatarVideoMaker({ avatars, voices }: { avatars: VideoAvatar[]; 
             {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden /> : <Play className="mr-2 h-4 w-4" aria-hidden />}
             <T>{phase === "loading" ? "Preparing the face…" : phase === "voice" ? "Making the voice…" : phase === "rendering" ? "Drawing the lip-sync on the GPU…" : phase === "recording" ? "Recording…" : "Make video"}</T>
           </Button>
+          {note && <p className="text-sm text-amber-600">{note}</p>}
           {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
         </div>
         <div className="grid content-start gap-3">
