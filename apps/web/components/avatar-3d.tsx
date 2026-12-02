@@ -12,7 +12,7 @@ const write = (k: string, v: string) => { try { localStorage.setItem(k, v); } ca
  * A real person's face from one photo, speaking the AI's voice as live video (MuseTalk on a GPU, streamed back frame by frame).
  * The photo is sent to your own avatar server (the Colab notebook) and nowhere else.
  */
-export function AvatarVideo({ onStream }: { onStream: (s: AvatarStream | null) => void }) {
+export function AvatarVideo({ onStream, onVoice }: { onStream: (s: AvatarStream | null) => void; /** Called with the voice linked to a saved avatar (a voice profile id) when one is chosen. */ onVoice?: (voiceProfileId: string) => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const stream = useRef<AvatarStream | null>(null);
   const [link, setLink] = useState("");
@@ -26,9 +26,20 @@ export function AvatarVideo({ onStream }: { onStream: (s: AvatarStream | null) =
   const [found, setFound] = useState(false);   // the face's mouth was located automatically
   const [local, setLocal] = useState(true);   // true: browser-only avatar (no GPU); false: the GPU avatar server
   const [mouth, setMouth] = useState({ x: 0.5, y: 0.68, w: 0.16 });
+  const [saved, setSaved] = useState<Array<{ id: string; name: string; voiceProfileId?: string | null }>>([]);   // avatars made on the Avatars page
+
+  useEffect(() => { void fetch("/api/avatars").then((r) => (r.ok ? r.json() : [])).then((l: Array<{ id: string; name: string; voiceProfileId?: string | null }>) => setSaved(l)).catch(() => {}); }, []);
+  async function useSaved(id: string) {
+    if (!id) return;
+    const v = saved.find((a) => a.id === id)?.voiceProfileId; if (v) onVoice?.(v);
+    const blob = await fetch(`/api/avatars/${id}`).then((r) => r.blob());
+    const url = await new Promise<string>((res) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.readAsDataURL(blob); });
+    write(K.photo, url); setPreview(url); setPhoto(blob);
+  }
 
   useEffect(() => {
     setLink(read(K.link));
+    if (!read(K.link)) void fetch("/api/avatar-link").then((r) => (r.ok ? r.json() : { link: "" })).then((j: { link: string }) => { if (j.link) { setLink(j.link); setLocal(false); } }).catch(() => {});
     if (read(K.mode) === "gpu") setLocal(false);
     try { const m = JSON.parse(read(K.mouth) || "null"); if (m && typeof m.x === "number") setMouth(m); } catch { /* keep the default */ }
     const d = Number(read(K.delay)); if (d >= 0.6 && d <= 3) setDelay(d);
@@ -87,6 +98,12 @@ export function AvatarVideo({ onStream }: { onStream: (s: AvatarStream | null) =
       )}
       <input hidden={local} value={link} onChange={(e) => { setLink(e.target.value); write(K.link, e.target.value); }} placeholder="Avatar link (https://….trycloudflare.com/…)"
         className="w-full rounded-lg border border-border bg-card px-3 py-1.5 text-sm" aria-label="Avatar link" spellCheck={false} />
+      {saved.length > 0 && (
+        <select defaultValue="" onChange={(e) => void useSaved(e.target.value)} aria-label="Saved avatars" className="w-full rounded-lg border border-border bg-card px-3 py-1.5 text-sm">
+          <option value="">Use a saved avatar…</option>
+          {saved.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+        </select>
+      )}
       <div className="flex gap-2">
         <label className="inline-flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg border border-border px-3 py-1.5 text-sm font-medium hover:bg-muted">
           <ImagePlus className="h-4 w-4" aria-hidden /><T>{photo ? "Change photo" : "Choose photo"}</T>

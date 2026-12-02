@@ -81,8 +81,11 @@ export class AvatarStream {
     if (typeof data === "string") {
       const j = JSON.parse(data) as { type: string; seg: number; frames?: number; render_ms?: number; audio_ms?: number };
       const seg = this.segs.get(j.seg);
+      if (j.type === "error") { const w = this.waiters.get(j.seg); if (w) { this.waiters.delete(j.seg); w.fail(new Error((j as { message?: string }).message ?? "The GPU could not draw this video.")); } }
+      if (j.type === "dropped") { const w = this.waiters.get(j.seg); if (w) { this.waiters.delete(j.seg); w.fail(new Error("The GPU was busy and skipped this clip. Try again.")); } }
       if (j.type === "done" && seg) {
         seg.count = j.frames;
+        const w = this.waiters.get(j.seg); if (w) { this.waiters.delete(j.seg); w.ok(); }
         const first = this.firstSeen.get(j.seg) ?? null;
         this.onStats?.({ fps: this.fps, renderMs: j.render_ms ?? 0, audioMs: j.audio_ms ?? 0, firstFrameMs: first, late: this.lateFrames });
       }
@@ -92,9 +95,37 @@ export class AvatarStream {
     const seg = this.segs.get(id);
     if (!seg) return;
     if (!this.firstSeen.has(id)) this.firstSeen.set(id, Math.round(performance.now() - (this.sentAt.get(id) ?? performance.now())));
-    void createImageBitmap(new Blob([data.slice(8)], { type: "image/jpeg" })).then((bm) => { if (this.segs.has(id)) seg.frames[idx] = bm; else bm.close(); });
+    const p = createImageBitmap(new Blob([data.slice(8)], { type: "image/jpeg" })).then((bm) => { if (this.segs.has(id)) seg.frames[idx] = bm; else bm.close(); });
+    this.decoding.add(p); void p.finally(() => this.decoding.delete(p));
   }
   private firstSeen = new Map<number, number>();
+
+  private waiters = new Map<number, { ok: () => void; fail: (e: Error) => void }>();
+  private decoding = new Set<Promise<unknown>>();
+
+  /**
+   * For making a video (not a live call): sends the whole voice to the GPU at once and waits until EVERY frame has come back, so playback
+   * never has to wait for the GPU and nothing stalls. Call `play()` afterwards with the moment the voice starts.
+   */
+  async renderWhole(pcm16: ArrayBuffer, rate: number, timeoutMs = 180_000): Promise<number> {
+    if (this.local || this.ws.readyState !== 1) throw new Error("The GPU avatar server is not connected.");
+    const id = this.nextId++, samples = pcm16.byteLength >> 1, all = new Int16Array(pcm16);
+    const win = Math.max(1, Math.round(rate * 0.05)), env = new Float32Array(Math.ceil(samples / win));
+    for (let k = 0; k < env.length; k++) { let e = 0; const a = k * win, b = Math.min(samples, a + win); for (let i = a; i < b; i++) e += all[i]! * all[i]!; env[k] = Math.sqrt(e / (b - a)) / 32768; }
+    this.segs.set(id, { id, startPerf: Number.POSITIVE_INFINITY, durMs: (samples / rate) * 1000, env, frames: [] });
+    const done = new Promise<void>((ok, fail) => {
+      this.waiters.set(id, { ok, fail });
+      setTimeout(() => fail(new Error("The GPU took too long to draw the video. Try a shorter script.")), timeoutMs);
+      this.ws.addEventListener("close", () => fail(new Error("The GPU avatar server disconnected (the Colab tab may have stopped).")), { once: true });
+    });
+    const bytes = new Uint8Array(8 + pcm16.byteLength); const dv = new DataView(bytes.buffer); dv.setUint32(0, id, true); dv.setUint32(4, rate, true);
+    bytes.set(new Uint8Array(pcm16), 8); this.ws.send(bytes);
+    await done; await Promise.all([...this.decoding]);
+    return id;
+  }
+
+  /** Starts showing a clip made by `renderWhole` at AudioContext time `at` (the moment its voice starts). */
+  play(id: number, ctx: AudioContext, at: number) { const seg = this.segs.get(id); if (seg) seg.startPerf = this.toPerf(ctx, at); }
 
   /** How long to hold back the voice at the start of an answer, in seconds (0 when no video is connected). */
   startDelay(): number { return this.ready && !this.local ? this.delay : 0; }
@@ -209,10 +240,10 @@ export class AvatarStream {
     if (!active) { this.paint(undefined, 0); this.showing = "idle"; return; }
     const want = Math.min(Math.floor(((now - active.startPerf) / 1000) * this.fps), (active.count ?? Infinity) - 1);
     let bm: ImageBitmap | undefined, i = want;
-    while (i >= 0 && i > want - 6 && !(bm = active.frames[i])) i--;     // the newest frame that has arrived
+    while (i >= 0 && i > want - 30 && !(bm = active.frames[i])) i--;     // the newest frame that has arrived
     const level = active.env[Math.min(active.env.length - 1, Math.max(0, Math.floor((now - active.startPerf) / 50)))] ?? 0;
     if (this.local) { this.paint(undefined, level); this.showing = "video"; return; }
-    if (!bm) { this.lateFrames++; return; }
+    if (!bm) { this.lateFrames++; this.paint(undefined, level); return; }   // a late frame must never freeze the picture
     if (i !== want) this.lateFrames++;
     this.paint(bm, level);
     this.showing = "video";

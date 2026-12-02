@@ -11,3 +11,4 @@ export * from "./billing";
 export * from "./admin";
 export * from "./integrations";
 export * from "./bookings";
+export * from "./avatars";
