@@ -20,6 +20,9 @@ export function AvatarVideoMaker({ avatars, voices }: { avatars: VideoAvatar[]; 
   const [error, setError] = useState("");
   const [video, setVideo] = useState<{ url: string; ext: string } | null>(null);
   const avatar = avatars.find((a) => a.id === avatarId);
+  const [link, setLink] = useState("");   // the GPU avatar server (same link the Live page uses); empty = browser avatar
+  useEffect(() => { try { setLink(localStorage.getItem("voiceai.avatar.link") ?? ""); } catch { /* storage blocked */ } }, []);
+  const gpu = /^https?:\/\//.test(link.trim());
 
   // The avatar's own linked voice is the default.
   useEffect(() => { setVoice(avatar?.voiceRef && voices.some((v) => v.ref === avatar.voiceRef) ? avatar.voiceRef : voices[0]?.ref ?? ""); }, [avatarId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -34,7 +37,8 @@ export function AvatarVideoMaker({ avatars, voices }: { avatars: VideoAvatar[]; 
     try {
       stream.current?.destroy(); stream.current = null;
       const photo = await fetch(`/api/avatars/${avatarId}`).then((r) => { if (!r.ok) throw new Error("The avatar image could not be loaded."); return r.blob(); });
-      const s = await AvatarStream.local(photo, el); stream.current = s;
+      // With a GPU link the real lip-sync model (MuseTalk) draws the mouth; without one the browser draws it.
+      const s = gpu ? await AvatarStream.connect(link, photo, el) : await AvatarStream.local(photo, el); stream.current = s;
       setPhase("voice");
       const res = await fetch("/api/studio/speak", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: script.trim(), voice }) });
       if (!res.ok) { const j = await res.json().catch(() => ({})) as { message?: string; error?: string }; throw new Error(j.message ?? j.error ?? `The voice could not be made (HTTP ${res.status}).`); }
@@ -49,7 +53,7 @@ export function AvatarVideoMaker({ avatars, voices }: { avatars: VideoAvatar[]; 
       const done = new Promise<void>((r) => { rec.onstop = () => r(); });
       // Give the mouth the loudness of each 50 ms of the voice, at the moment that part plays.
       const mono = decoded.getChannelData(0), rate = decoded.sampleRate, step = Math.round(rate * 0.2);
-      const at = ctx.currentTime + 0.4;
+      const at = ctx.currentTime + 0.4 + s.startDelay();   // the GPU needs a moment to draw the first frames
       for (let i = 0; i < mono.length; i += step) {
         const part = mono.subarray(i, Math.min(mono.length, i + step)), pcm = new Int16Array(part.length);
         for (let k = 0; k < part.length; k++) pcm[k] = Math.max(-1, Math.min(1, part[k]!)) * 32767;
@@ -57,7 +61,7 @@ export function AvatarVideoMaker({ avatars, voices }: { avatars: VideoAvatar[]; 
       }
       setPhase("recording"); rec.start(100); src.start(at);
       await new Promise<void>((r) => { src.onended = () => r(); });
-      await new Promise((r) => setTimeout(r, 400)); rec.stop(); await done;
+      await new Promise((r) => setTimeout(r, gpu ? 1500 : 400)); rec.stop(); await done;
       const type = rec.mimeType || "video/webm";
       setVideo({ url: URL.createObjectURL(new Blob(parts, { type })), ext: type.includes("mp4") ? "mp4" : "webm" });
     } catch (e) { setError(e instanceof Error ? e.message : "The video could not be made."); }
@@ -77,6 +81,9 @@ export function AvatarVideoMaker({ avatars, voices }: { avatars: VideoAvatar[]; 
           <select value={voice} onChange={(e) => setVoice(e.target.value)} disabled={busy} aria-label="Voice" className="w-full rounded-lg border border-border bg-card px-3 py-1.5 text-sm">
             {voices.map((v) => <option key={v.ref} value={v.ref}>{v.label}{v.ref === avatar?.voiceRef ? " (avatar's voice)" : ""}</option>)}
           </select>
+          <input value={link} onChange={(e) => { setLink(e.target.value); try { localStorage.setItem("voiceai.avatar.link", e.target.value); } catch { /* storage blocked */ } }} disabled={busy}
+            placeholder="GPU avatar link for real lip-sync (optional)" aria-label="GPU avatar link" spellCheck={false} className="w-full rounded-lg border border-border bg-card px-3 py-1.5 text-sm" />
+          <p className="-mt-1 text-xs text-muted-foreground"><T>{gpu ? "Real lip-sync from the GPU avatar server (MuseTalk)." : "Browser avatar (head motion and a drawn mouth). Paste the AVATAR_URL link from the avatar notebook for real lip-sync."}</T></p>
           <textarea value={script} onChange={(e) => setScript(e.target.value)} disabled={busy} rows={6} maxLength={2000} placeholder="Type what the avatar should say…" aria-label="Script" className="w-full rounded-lg border border-border bg-card px-3 py-2 text-sm" />
           <Button disabled={busy || !script.trim() || !voice} onClick={() => void make()}>
             {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden /> : <Play className="mr-2 h-4 w-4" aria-hidden />}

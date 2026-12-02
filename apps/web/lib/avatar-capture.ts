@@ -101,22 +101,29 @@ export async function captureAvatar(file: File, onProgress?: (p: number) => void
       source = "video";
       const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = url;
       await new Promise<void>((res, rej) => { v.onloadeddata = () => res(); v.onerror = () => rej(new Error("This video could not be read. Use an MP4 or WebM.")); });
-      // Browser-made recordings (webm) report an infinite length until the end is reached once: jump there, wait for the real length, come back.
-      if (!Number.isFinite(v.duration)) {
+      await new Promise<void>((res, rej) => { if (v.readyState >= 2) res(); else { v.onloadeddata = () => res(); v.onerror = () => rej(new Error("This video could not be read. Use an MP4 or WebM.")); } });
+      if (!v.videoWidth) throw new Error("The video has no picture.");
+      if (Number.isFinite(v.duration) && v.duration > 0.5) {
+        const n = Math.min(SAMPLES, Math.max(6, Math.floor(v.duration * 3)));
+        for (let i = 0; i < n; i++) {
+          await seek(v, Math.min(v.duration - 0.05, ((i + 0.5) / n) * v.duration));
+          consider(toCanvas(v, v.videoWidth, v.videoHeight));
+          onProgress?.((i + 1) / n);
+        }
+      } else {
+        // Browser-made recordings (webm) have no length, so they cannot be jumped around in: play the video (muted, faster) and look at frames as they go by.
+        v.playbackRate = 2; await v.play();
+        let next = 0, spent = 0;
         await new Promise<void>((res) => {
-          const done = () => { if (Number.isFinite(v.duration)) { v.removeEventListener("durationchange", done); v.removeEventListener("timeupdate", done); res(); } };
-          v.addEventListener("durationchange", done); v.addEventListener("timeupdate", done);
-          v.currentTime = 1e101;
-          setTimeout(res, 4000);
+          const tick = async () => {
+            if (v.ended || spent >= SAMPLES * 2) return res();
+            if (v.currentTime >= next && v.videoWidth) { consider(toCanvas(v, v.videoWidth, v.videoHeight)); next = v.currentTime + 0.45; spent++; onProgress?.(Math.min(1, spent / (SAMPLES * 0.6))); }
+            setTimeout(tick, 120);
+          };
+          v.onended = () => res(); void tick();
         });
-        v.currentTime = 0;
-      }
-      if (!Number.isFinite(v.duration) || !(v.duration > 0.5) || !v.videoWidth) throw new Error("The video is too short or has no picture.");
-      const n = Math.min(SAMPLES, Math.max(6, Math.floor(v.duration * 3)));
-      for (let i = 0; i < n; i++) {
-        await seek(v, Math.min(v.duration - 0.05, ((i + 0.5) / n) * v.duration));
-        consider(toCanvas(v, v.videoWidth, v.videoHeight));
-        onProgress?.((i + 1) / n);
+        v.pause();
+        if (checked === 0) throw new Error("The video is too short or has no picture.");
       }
     } else if (file.type.startsWith("image/")) {
       source = "photo";
