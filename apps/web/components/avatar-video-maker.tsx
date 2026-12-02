@@ -16,7 +16,7 @@ export function AvatarVideoMaker({ avatars, voices }: { avatars: VideoAvatar[]; 
   const [avatarId, setAvatarId] = useState(avatars[0]?.id ?? "");
   const [voice, setVoice] = useState("");
   const [script, setScript] = useState("");
-  const [phase, setPhase] = useState<"idle" | "loading" | "voice" | "recording">("idle");
+  const [phase, setPhase] = useState<"idle" | "loading" | "voice" | "rendering" | "recording">("idle");
   const [error, setError] = useState("");
   const [video, setVideo] = useState<{ url: string; ext: string } | null>(null);
   const avatar = avatars.find((a) => a.id === avatarId);
@@ -55,17 +55,27 @@ export function AvatarVideoMaker({ avatars, voices }: { avatars: VideoAvatar[]; 
       const rec = new MediaRecorder(new MediaStream([...el.captureStream(30).getVideoTracks(), ...dest.stream.getAudioTracks()]), mime ? { mimeType: mime } : undefined);
       const parts: Blob[] = []; rec.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
       const done = new Promise<void>((r) => { rec.onstop = () => r(); });
-      // Give the mouth the loudness of each 50 ms of the voice, at the moment that part plays.
-      const mono = decoded.getChannelData(0), rate = decoded.sampleRate, step = Math.round(rate * 0.2);
-      const at = ctx.currentTime + 0.4 + s.startDelay();   // the GPU needs a moment to draw the first frames
-      for (let i = 0; i < mono.length; i += step) {
-        const part = mono.subarray(i, Math.min(mono.length, i + step)), pcm = new Int16Array(part.length);
-        for (let k = 0; k < part.length; k++) pcm[k] = Math.max(-1, Math.min(1, part[k]!)) * 32767;
-        s.push(pcm.buffer, rate, ctx, at + i / rate, part.length / rate);
+      const mono = decoded.getChannelData(0), rate = decoded.sampleRate;
+      let at = ctx.currentTime + 0.4;
+      if (gpu) {
+        // Draw every frame on the GPU first (nothing is shown yet), then play voice and picture together: no waiting, no stops.
+        setPhase("rendering");
+        const pcm = new Int16Array(mono.length);
+        for (let k = 0; k < mono.length; k++) pcm[k] = Math.max(-1, Math.min(1, mono[k]!)) * 32767;
+        const clip = await s.renderWhole(pcm.buffer, rate);
+        at = ctx.currentTime + 0.4; s.play(clip, ctx, at);
+      } else {
+        // Browser avatar: give the mouth the loudness of each 200 ms of the voice, at the moment that part plays.
+        const step = Math.round(rate * 0.2);
+        for (let i = 0; i < mono.length; i += step) {
+          const part = mono.subarray(i, Math.min(mono.length, i + step)), pcm = new Int16Array(part.length);
+          for (let k = 0; k < part.length; k++) pcm[k] = Math.max(-1, Math.min(1, part[k]!)) * 32767;
+          s.push(pcm.buffer, rate, ctx, at + i / rate, part.length / rate);
+        }
       }
       setPhase("recording"); rec.start(100); src.start(at);
       await new Promise<void>((r) => { src.onended = () => r(); });
-      await new Promise((r) => setTimeout(r, gpu ? 1500 : 400)); rec.stop(); await done;
+      await new Promise((r) => setTimeout(r, 400)); rec.stop(); await done;
       const type = rec.mimeType || "video/webm";
       setVideo({ url: URL.createObjectURL(new Blob(parts, { type })), ext: type.includes("mp4") ? "mp4" : "webm" });
     } catch (e) { setError(e instanceof Error ? e.message : "The video could not be made."); }
@@ -91,7 +101,7 @@ export function AvatarVideoMaker({ avatars, voices }: { avatars: VideoAvatar[]; 
           <textarea value={script} onChange={(e) => setScript(e.target.value)} disabled={busy} rows={6} maxLength={2000} placeholder="Type what the avatar should say…" aria-label="Script" className="w-full rounded-lg border border-border bg-card px-3 py-2 text-sm" />
           <Button disabled={busy || !script.trim() || !voice} onClick={() => void make()}>
             {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden /> : <Play className="mr-2 h-4 w-4" aria-hidden />}
-            <T>{phase === "loading" ? "Preparing the face…" : phase === "voice" ? "Making the voice…" : phase === "recording" ? "Recording…" : "Make video"}</T>
+            <T>{phase === "loading" ? "Preparing the face…" : phase === "voice" ? "Making the voice…" : phase === "rendering" ? "Drawing the lip-sync on the GPU…" : phase === "recording" ? "Recording…" : "Make video"}</T>
           </Button>
           {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
         </div>
