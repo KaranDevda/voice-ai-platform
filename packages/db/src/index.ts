@@ -37,3 +37,4 @@ export * from "./team-admin";
 export * from "./call-bookings";
 export * from "./platform-secrets";
 export * from "./crm-sync";
+export * from "./avatars";

@@ -1,6 +1,6 @@
 import "server-only";
 import { ForbiddenError } from "@voiceai/auth";
-import { AdminError, ApiTokenError, IntegrationError, ProfitError, BillingError, CampaignError, MessagingError, VoiceProfileError, WidgetError, PasswordError, ContentError, RoleEditError, TeamError, SecretsError, CrmSyncError } from "@voiceai/db";
+import { AdminError, ApiTokenError, IntegrationError, ProfitError, BillingError, CampaignError, MessagingError, VoiceProfileError, WidgetError, PasswordError, ContentError, RoleEditError, TeamError, SecretsError, CrmSyncError, AvatarError } from "@voiceai/db";
 import { ProviderError, UnsafeUrlError } from "@voiceai/providers";
 import { ZodError } from "zod";
 import { NotConfiguredError } from "./providers";
@@ -23,6 +23,7 @@ export function toResponse(err: unknown): Response {
   if (err instanceof ApiTokenError) return Response.json({ error: "api_token", message: err.message }, { status: 400 });
   if (err instanceof ContentError) return Response.json({ error: "content", message: err.message }, { status: 409 });
   if (err instanceof WidgetError) return Response.json({ error: "widget", message: err.message }, { status: 409 });
+  if (err instanceof AvatarError) return Response.json({ error: "avatar", message: err.message }, { status: 409 });
   if (err instanceof CampaignError) return Response.json({ error: "campaign", message: err.message }, { status: 409 });
   if (err instanceof VoiceProfileError) return Response.json({ error: err.message }, { status: 409 });
   if (err instanceof RangeError) return Response.json({ error: "invalid_request", message: err.message }, { status: 400 });

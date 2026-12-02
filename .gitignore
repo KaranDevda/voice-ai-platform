@@ -22,3 +22,5 @@ staging.plan
 .kilo/
 *.wav
 stt-test/
+apps/web/.avatar-url
+apps/web/.indicf5-url
