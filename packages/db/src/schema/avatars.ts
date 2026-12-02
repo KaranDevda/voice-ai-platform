@@ -29,3 +29,21 @@ export const avatars = pgTable(
   },
   (t) => [index("avatars_org_idx").on(t.orgId), orgIsolationPolicy()],
 ).enableRLS();
+
+/** A webcam recording kept for later: used to make an avatar, or as a voice sample of the person reading the script. */
+export const avatarRecordings = pgTable(
+  "avatar_recordings",
+  {
+    id: id(),
+    orgId: uuid("org_id").notNull().references(() => organizations.id),
+    label: text("label").notNull(),
+    mime: text("mime").notNull().default("video/webm"),
+    video: bytea("video").notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    durationMs: integer("duration_ms").notNull().default(0),
+    script: text("script"),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("avatar_recordings_org_idx").on(t.orgId, t.createdAt), orgIsolationPolicy()],
+).enableRLS();

@@ -2,7 +2,7 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { assertAuthorized, type AuthUser } from "@voiceai/auth";
 import { writeAudit } from "./audit";
 import { withOrg, type Db } from "./client";
-import { avatars, voiceProfiles } from "./schema";
+import { avatarRecordings, avatars, voiceProfiles } from "./schema";
 
 export class AvatarError extends Error {}
 
@@ -69,6 +69,55 @@ export async function deleteAvatar(db: Db, actor: AuthUser, avatarId: string) {
     const [row] = await tx.delete(avatars).where(and(eq(avatars.id, avatarId), eq(avatars.orgId, actor.orgId))).returning({ id: avatars.id, name: avatars.name });
     if (!row) throw new AvatarError("avatar not found");
     await writeAudit(tx, { orgId: actor.orgId, actorUserId: actor.id, action: "avatar.delete", entity: "avatars", entityId: row.id, before: { name: row.name } });
+    return { id: row.id };
+  });
+}
+
+export const RECORDING_MAX_BYTES = 20_000_000;
+
+export interface NewRecording { label: string; mime: string; video: Buffer; durationMs: number; script?: string | null }
+
+/** Keeps a webcam recording in the org's Recordings list. */
+export async function createRecording(db: Db, actor: AuthUser, input: NewRecording) {
+  assertAuthorized(actor, "voice_profiles.manage");
+  const label = input.label.normalize("NFC").replace(/\s+/g, " ").trim().slice(0, 80);
+  if (!label) throw new AvatarError("give the recording a name");
+  if (!input.mime.startsWith("video/")) throw new AvatarError("the recording must be a video");
+  if (input.video.length === 0 || input.video.length > RECORDING_MAX_BYTES) throw new AvatarError("the recording is empty or too large (20 MB at most)");
+  return withOrg(db, actor.orgId, async (tx) => {
+    const [row] = await tx.insert(avatarRecordings).values({
+      orgId: actor.orgId, label, mime: input.mime, video: input.video, sizeBytes: input.video.length,
+      durationMs: Math.max(0, Math.round(input.durationMs)), script: input.script?.slice(0, 1000) ?? null, createdBy: actor.id,
+    }).returning({ id: avatarRecordings.id, label: avatarRecordings.label });
+    await writeAudit(tx, { orgId: actor.orgId, actorUserId: actor.id, action: "avatar_recording.create", entity: "avatar_recordings", entityId: row!.id, after: { label, sizeBytes: input.video.length } });
+    return row!;
+  });
+}
+
+export async function listRecordings(db: Db, actor: AuthUser) {
+  return withOrg(db, actor.orgId, (tx) =>
+    tx.select({
+      id: avatarRecordings.id, label: avatarRecordings.label, mime: avatarRecordings.mime, sizeBytes: avatarRecordings.sizeBytes,
+      durationMs: avatarRecordings.durationMs, script: avatarRecordings.script, createdAt: avatarRecordings.createdAt,
+    }).from(avatarRecordings).where(eq(avatarRecordings.orgId, actor.orgId)).orderBy(desc(avatarRecordings.createdAt)));
+}
+
+export async function getRecordingVideo(db: Db, actor: AuthUser, recordingId: string) {
+  return withOrg(db, actor.orgId, async (tx) => {
+    const [row] = await tx.select({ video: avatarRecordings.video, mime: avatarRecordings.mime }).from(avatarRecordings)
+      .where(and(eq(avatarRecordings.id, recordingId), eq(avatarRecordings.orgId, actor.orgId))).limit(1);
+    if (!row) throw new AvatarError("recording not found");
+    return row;
+  });
+}
+
+export async function deleteRecording(db: Db, actor: AuthUser, recordingId: string) {
+  assertAuthorized(actor, "voice_profiles.manage");
+  return withOrg(db, actor.orgId, async (tx) => {
+    const [row] = await tx.delete(avatarRecordings).where(and(eq(avatarRecordings.id, recordingId), eq(avatarRecordings.orgId, actor.orgId)))
+      .returning({ id: avatarRecordings.id, label: avatarRecordings.label });
+    if (!row) throw new AvatarError("recording not found");
+    await writeAudit(tx, { orgId: actor.orgId, actorUserId: actor.id, action: "avatar_recording.delete", entity: "avatar_recordings", entityId: row.id, before: { label: row.label } });
     return { id: row.id };
   });
 }
