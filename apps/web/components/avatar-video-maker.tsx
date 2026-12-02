@@ -50,7 +50,17 @@ export function AvatarVideoMaker({ avatars, voices }: { avatars: VideoAvatar[]; 
       }
       const s = useGpu ? await AvatarStream.connect(link, photo, el) : await AvatarStream.local(photo, el); stream.current = s;
       setPhase("voice");
-      const res = await fetch("/api/studio/speak", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: script.trim(), voice }) });
+      // Hindi (Devanagari) in a cloned voice always goes to IndicF5, which clones the voice in Hindi far more closely than the built-in engines.
+      let res: Response | null = null;
+      if (/[\u0900-\u097F]/.test(script) && voice.startsWith("profile:")) {
+        const r = await fetch("/api/avatar-tts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: script.trim(), voice }) }).catch(() => null);
+        if (r?.ok) { res = r; setNote((n) => `${n ? n + " " : ""}Hindi voice made with IndicF5.`.trim()); }
+        else {
+          const j = r ? await r.json().catch(() => ({})) as { message?: string } : {};
+          setNote((n) => `${n ? n + " " : ""}IndicF5 could not be used (${j.message ?? "it is not reachable"}), so the normal voice engine was used.`.trim());
+        }
+      }
+      res ??= await fetch("/api/studio/speak", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: script.trim(), voice }) });
       if (!res.ok) { const j = await res.json().catch(() => ({})) as { message?: string; error?: string }; throw new Error(j.message ?? j.error ?? `The voice could not be made (HTTP ${res.status}).`); }
       ctx = new AudioContext();
       const decoded = await ctx.decodeAudioData(await res.arrayBuffer());
