@@ -39,6 +39,7 @@ export function AvatarVideo({ onStream, onVoice }: { onStream: (s: AvatarStream 
 
   useEffect(() => {
     setLink(read(K.link));
+    if (!read(K.link)) void fetch("/api/avatar-link").then((r) => (r.ok ? r.json() : { link: "" })).then((j: { link: string }) => { if (j.link) { setLink(j.link); setLocal(false); } }).catch(() => {});
     if (read(K.mode) === "gpu") setLocal(false);
     try { const m = JSON.parse(read(K.mouth) || "null"); if (m && typeof m.x === "number") setMouth(m); } catch { /* keep the default */ }
     const d = Number(read(K.delay)); if (d >= 0.6 && d <= 3) setDelay(d);

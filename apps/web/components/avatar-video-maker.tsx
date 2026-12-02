@@ -21,7 +21,11 @@ export function AvatarVideoMaker({ avatars, voices }: { avatars: VideoAvatar[]; 
   const [video, setVideo] = useState<{ url: string; ext: string } | null>(null);
   const avatar = avatars.find((a) => a.id === avatarId);
   const [link, setLink] = useState("");   // the GPU avatar server (same link the Live page uses); empty = browser avatar
-  useEffect(() => { try { setLink(localStorage.getItem("voiceai.avatar.link") ?? ""); } catch { /* storage blocked */ } }, []);
+  useEffect(() => {
+    let own = ""; try { own = localStorage.getItem("voiceai.avatar.link") ?? ""; } catch { /* storage blocked */ }
+    if (own) { setLink(own); return; }
+    void fetch("/api/avatar-link").then((r) => (r.ok ? r.json() : { link: "" })).then((j: { link: string }) => setLink(j.link)).catch(() => {});
+  }, []);
   const gpu = /^https?:\/\//.test(link.trim());
 
   // The avatar's own linked voice is the default.
