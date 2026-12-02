@@ -1,4 +1,4 @@
-import { listAvatars, listSelectableVoices } from "@voiceai/db";
+import { listAvatars, listRecordings, listSelectableVoices } from "@voiceai/db";
 import { AvatarVideoMaker } from "@/components/avatar-video-maker";
 import { AvatarMaker } from "@/components/avatar-maker";
 import { Forbidden } from "@/components/forbidden";
@@ -10,7 +10,7 @@ import { voiceOptionsFor } from "@/lib/voices";
 export default async function AvatarsPage() {
   const user = await requirePageUser();
   if (!user.permissions.includes("studio.use")) return <Forbidden />;
-  const [avatars, voices] = await Promise.all([allowed(() => listAvatars(getDb(), user)), listSelectableVoices(getDb(), user.orgId)]);
+  const [avatars, voices, recordings] = await Promise.all([allowed(() => listAvatars(getDb(), user)), listSelectableVoices(getDb(), user.orgId), listRecordings(getDb(), user)]);
   if (!avatars) return <Forbidden />;
   const voiceName = new Map(voices.map((v) => [v.id, v.label]));
   return (
@@ -20,6 +20,7 @@ export default async function AvatarsPage() {
       <AvatarMaker
         avatars={avatars.map((a) => ({ id: a.id, name: a.name, source: a.source, quality: a.quality, voiceLabel: a.voiceProfileId ? voiceName.get(a.voiceProfileId) ?? null : null, createdAt: a.createdAt.toISOString() }))}
         voices={voices.map((v) => ({ id: v.id, label: v.label }))}
+        recordings={recordings.map((r) => ({ id: r.id, label: r.label, sizeBytes: r.sizeBytes, durationMs: r.durationMs, script: r.script, createdAt: r.createdAt.toISOString() }))}
       />
       <AvatarVideoMaker
         avatars={avatars.map((a) => ({ id: a.id, name: a.name, voiceRef: a.voiceProfileId ? `profile:${a.voiceProfileId}` : null }))}
