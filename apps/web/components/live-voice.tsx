@@ -321,7 +321,7 @@ export function LiveVoice({ voices, lead, initialVoice }: { voices: VoiceChoice[
       <div className="grid content-start gap-6">
         <Card>
           <CardHeader title="Avatar" description="A real face from your photo, speaking the AI's voice as live video (needs the avatar notebook running on a GPU)." action={<label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={avatarOn} onChange={(e) => setAvatarOn(e.target.checked)} /><T>Show</T></label>} />
-          <CardBody className={avatarOn ? "" : "hidden"}><AvatarVideo onStream={(s) => { avatar.current = s; }} /></CardBody>
+          <CardBody className={avatarOn ? "" : "hidden"}><AvatarVideo onStream={(s) => { avatar.current = s; }} onVoice={(id) => { if (!live && voices.some((v) => v.ref === `profile:${id}`)) setVoice(`profile:${id}`); }} /></CardBody>
         </Card>
 
         <Card>

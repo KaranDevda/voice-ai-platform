@@ -1,7 +1,7 @@
 "use client";
-import { Loader2, Trash2, Upload } from "lucide-react";
+import { Camera, Loader2, Square, Trash2, Upload } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
@@ -20,6 +20,32 @@ export function AvatarMaker({ avatars, voices }: { avatars: SavedAvatar[]; voice
   const [voice, setVoice] = useState("");
   const [consent, setConsent] = useState(false);
   const [error, setError] = useState("");
+
+  // Webcam recording: the person records themselves for a few seconds, and the clip goes through the same best-frame picker as an upload.
+  const cam = useRef<HTMLVideoElement>(null);
+  const media = useRef<MediaStream | null>(null);
+  const rec = useRef<MediaRecorder | null>(null);
+  const [camOn, setCamOn] = useState(false);
+  const [recording, setRecording] = useState(false);
+  useEffect(() => () => media.current?.getTracks().forEach((t) => t.stop()), []);
+  async function openCamera() {
+    setError("");
+    try {
+      media.current = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720, facingMode: "user" }, audio: false });
+      setCamOn(true);
+      requestAnimationFrame(() => { if (cam.current) { cam.current.srcObject = media.current; void cam.current.play(); } });
+    } catch { setError("The camera could not be opened. Allow camera access in the browser and try again."); }
+  }
+  function closeCamera() { media.current?.getTracks().forEach((t) => t.stop()); media.current = null; setCamOn(false); setRecording(false); }
+  function startRecording() {
+    if (!media.current) return;
+    const parts: Blob[] = [];
+    const r = new MediaRecorder(media.current); rec.current = r;
+    r.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
+    r.onstop = () => { const type = r.mimeType || "video/webm"; closeCamera(); void pick(new File([new Blob(parts, { type })], "webcam.webm", { type })); };
+    r.start(); setRecording(true);
+    setTimeout(() => { if (r.state === "recording") r.stop(); }, 12000);   // 12 seconds is plenty
+  }
 
   async function pick(file: File | undefined) {
     if (!file) return;
@@ -58,6 +84,18 @@ export function AvatarMaker({ avatars, voices }: { avatars: SavedAvatar[]; voice
               <T>{busy === "reading" ? `Checking frames… ${Math.round(progress * 100)}%` : "Choose video or photo"}</T>
               <input type="file" accept="video/*,image/*" className="sr-only" disabled={!!busy} onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ""; }} />
             </label>
+            {camOn ? (
+              <div className="grid gap-2">
+                <video ref={cam} muted playsInline className="aspect-video w-full -scale-x-100 rounded-xl bg-black object-cover" />
+                <p className="text-xs text-muted-foreground"><T>Look at the camera, keep your face in the middle, and turn your head slowly left and right, then straight again. Recording stops by itself after 12 seconds.</T></p>
+                <div className="flex gap-2">
+                  {recording
+                    ? <Button onClick={() => rec.current?.stop()}><Square className="mr-2 h-4 w-4" aria-hidden /><T>Stop</T></Button>
+                    : <Button onClick={startRecording}><Camera className="mr-2 h-4 w-4" aria-hidden /><T>Start recording</T></Button>}
+                  {!recording && <Button variant="outline" onClick={closeCamera}><T>Cancel</T></Button>}
+                </div>
+              </div>
+            ) : <Button variant="outline" disabled={!!busy} onClick={() => void openCamera()}><Camera className="mr-2 h-4 w-4" aria-hidden /><T>Record with webcam</T></Button>}
             <ul className="list-disc pl-5 text-xs text-muted-foreground">
               <li><T>One person, face to the camera, good light, mouth closed at some moment.</T></li>
               <li><T>The video never leaves your browser; only the chosen frame is saved.</T></li>

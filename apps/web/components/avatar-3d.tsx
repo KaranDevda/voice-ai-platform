@@ -12,7 +12,7 @@ const write = (k: string, v: string) => { try { localStorage.setItem(k, v); } ca
  * A real person's face from one photo, speaking the AI's voice as live video (MuseTalk on a GPU, streamed back frame by frame).
  * The photo is sent to your own avatar server (the Colab notebook) and nowhere else.
  */
-export function AvatarVideo({ onStream }: { onStream: (s: AvatarStream | null) => void }) {
+export function AvatarVideo({ onStream, onVoice }: { onStream: (s: AvatarStream | null) => void; /** Called with the voice linked to a saved avatar (a voice profile id) when one is chosen. */ onVoice?: (voiceProfileId: string) => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const stream = useRef<AvatarStream | null>(null);
   const [link, setLink] = useState("");
@@ -26,11 +26,12 @@ export function AvatarVideo({ onStream }: { onStream: (s: AvatarStream | null) =
   const [found, setFound] = useState(false);   // the face's mouth was located automatically
   const [local, setLocal] = useState(true);   // true: browser-only avatar (no GPU); false: the GPU avatar server
   const [mouth, setMouth] = useState({ x: 0.5, y: 0.68, w: 0.16 });
-  const [saved, setSaved] = useState<Array<{ id: string; name: string }>>([]);   // avatars made on the Avatars page
+  const [saved, setSaved] = useState<Array<{ id: string; name: string; voiceProfileId?: string | null }>>([]);   // avatars made on the Avatars page
 
-  useEffect(() => { void fetch("/api/avatars").then((r) => (r.ok ? r.json() : [])).then((l: Array<{ id: string; name: string }>) => setSaved(l)).catch(() => {}); }, []);
+  useEffect(() => { void fetch("/api/avatars").then((r) => (r.ok ? r.json() : [])).then((l: Array<{ id: string; name: string; voiceProfileId?: string | null }>) => setSaved(l)).catch(() => {}); }, []);
   async function useSaved(id: string) {
     if (!id) return;
+    const v = saved.find((a) => a.id === id)?.voiceProfileId; if (v) onVoice?.(v);
     const blob = await fetch(`/api/avatars/${id}`).then((r) => r.blob());
     const url = await new Promise<string>((res) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.readAsDataURL(blob); });
     write(K.photo, url); setPreview(url); setPhoto(blob);
