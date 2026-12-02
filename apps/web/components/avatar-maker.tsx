@@ -34,7 +34,13 @@ export function AvatarMaker({ avatars, voices }: { avatars: SavedAvatar[]; voice
       media.current = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720, facingMode: "user" }, audio: false });
       setCamOn(true);
       requestAnimationFrame(() => { if (cam.current) { cam.current.srcObject = media.current; void cam.current.play(); } });
-    } catch { setError("The camera could not be opened. Allow camera access in the browser and try again."); }
+    } catch (e) {
+      const n = e instanceof DOMException ? e.name : "";
+      setError(n === "NotAllowedError" ? "Camera access is blocked. Click the camera icon in the address bar and choose Allow (and check System Settings > Privacy > Camera for Chrome)."
+        : n === "NotFoundError" ? "No camera was found on this computer."
+        : n === "NotReadableError" ? "The camera is busy in another app (Teams, WhatsApp, Meet). Close it there and try again."
+        : `The camera could not be opened${n ? ` (${n})` : ""}.`);
+    }
   }
   function closeCamera() { media.current?.getTracks().forEach((t) => t.stop()); media.current = null; setCamOn(false); setRecording(false); }
   function startRecording() {
