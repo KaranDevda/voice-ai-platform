@@ -1,0 +1,28 @@
+PINS = '"torch==2.8.0" "torchvision==0.23.0" "torchaudio==2.8.0" numpy soundfile'
+def stage(name, installs, script_body, need_token=False, pins_after=''):
+    print('\n' + '=' * 70 + f'\nSTAGE {name}\n' + '=' * 70, flush=True)
+    if need_token and not HF_TOKEN:
+        print('SKIPPED: needs HF_TOKEN'); return
+    venv = f'/kaggle/working/venv_{name}'
+    subprocess.run(f'rm -rf {venv}', shell=True)
+    subprocess.run([sys.executable, '-m', 'venv', '--without-pip', venv], check=True)   # sealed: nothing from Kaggle's own (new, clashing) libraries leaks in
+    subprocess.run(f'curl -sS https://bootstrap.pypa.io/get-pip.py -o /kaggle/working/get-pip.py && {venv}/bin/python /kaggle/working/get-pip.py -q 2>&1 | tail -3', shell=True, check=True)
+    for cmd in [PINS] + installs + [PINS + ' ' + pins_after]:   # the last step puts torch back to 2.8.0 if a package moved it
+        r = subprocess.run(f'{venv}/bin/pip -q install {cmd} 2>&1 | tail -4', shell=True, capture_output=True, text=True); print(r.stdout[-700:])
+    path = f'/kaggle/working/stage_{name}.py'
+    open(path, 'w').write('import sys; sys.path.insert(0, "/kaggle/working")\nfrom common import *\n' + script_body)
+    env = dict(os.environ, CUDA_VISIBLE_DEVICES='0', HF_TOKEN=HF_TOKEN, HUGGING_FACE_HUB_TOKEN=HF_TOKEN, TOKENIZERS_PARALLELISM='false', PYTHONWARNINGS='ignore', MPLBACKEND='Agg')
+    p = subprocess.Popen([f'{venv}/bin/python', path], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    for line in p.stdout:
+        if '%|' in line or line.strip() == '': continue
+        print(line.rstrip()[:400], flush=True)
+    p.wait(); print(f'stage {name} exit code', p.returncode)
+    subprocess.run(f'rm -rf {venv}', shell=True)   # frees the disk for the next voice
+
+stage('indicf5', ['git+https://github.com/ai4bharat/IndicF5.git'], pins_after='"transformers==4.57.3"', script_body=r"""
+from transformers import AutoModel
+f5 = AutoModel.from_pretrained('ai4bharat/IndicF5', trust_remote_code=True).to('cuda')
+f5(CLIPS['hi1'][1], ref_audio_path=REF_HI, ref_text=REF_HI_TEXT)
+def fn(text, lang, ref, ref_text): return None, f5(text, ref_audio_path=ref, ref_text=ref_text)
+run_model('indicf5', 24000, fn, ['hi', 'hd'])
+""", need_token=True)
