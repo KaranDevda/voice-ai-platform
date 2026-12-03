@@ -95,3 +95,9 @@ body { background: var(--background); color: var(--foreground); font-family: var
   .grid > * { min-width: 0; }
   audio, video, canvas, img, svg { max-width: 100%; }
 }
+
+/* Launchpad hero waveform: the bars rise and fall like a voice. Each bar has its own speed and offset; off for people who ask for less motion. */
+@keyframes hero-bar { 0%, 100% { transform: scaleY(0.3); } 50% { transform: scaleY(1); } }
+.hero-bar-wrap { display: block; transform-origin: center; transform: scaleY(var(--d, 1)); transition: transform 0.22s ease-out; }
+.hero-bar { transform-origin: center; animation: hero-bar 1.4s ease-in-out infinite; will-change: transform; }
+@media (prefers-reduced-motion: reduce) { .hero-bar { animation: none; } }

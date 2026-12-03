@@ -12,6 +12,7 @@ import { allowed, requirePageUser } from "@/lib/page-auth";
 import { getDb } from "@/lib/server";
 import { cn, formatDateTime } from "@/lib/utils";
 import { T } from "@/components/t";
+import { HeroWave, type HeroBar } from "@/components/hero-wave";
 
 interface Tile { href: string; title: string; text: string; icon: LucideIcon; tone: string; show: boolean }
 
@@ -21,7 +22,12 @@ const greeting = () => {
 };
 
 /** Decorative waveform for the hero: fixed heights so server and client render identically. */
-const HERO_BARS = Array.from({ length: 56 }, (_, i) => 14 + Math.round(40 * Math.abs(Math.sin(i * 0.43) * Math.cos(i * 0.17)) + 10 * Math.abs(Math.sin(i * 1.7))));
+const HERO_BARS: HeroBar[] = Array.from({ length: 56 }, (_, i) => ({
+  h: 14 + Math.round(40 * Math.abs(Math.sin(i * 0.43) * Math.cos(i * 0.17)) + 10 * Math.abs(Math.sin(i * 1.7))),
+  primary: i % 7 === 0,
+  delay: `${-((((i * 137) % 1000) / 1000) * 1.6).toFixed(2)}s`,
+  duration: `${(1.1 + (i % 5) * 0.18).toFixed(2)}s`,
+}));
 
 /** The provider check pings each service, so it streams in after the page instead of holding it back. */
 async function Connections() {
@@ -60,9 +66,7 @@ export default async function Launchpad() {
   return (
     <>
       <section className="relative mb-8 overflow-hidden rounded-2xl border border-border bg-card px-6 py-8 md:px-10 md:py-10">
-        <div aria-hidden className="pointer-events-none absolute inset-y-0 end-0 flex w-1/2 items-center justify-end gap-[3px] pe-6 opacity-40 md:opacity-70">
-          {HERO_BARS.map((h, i) => <span key={i} className="w-[3px] rounded-full" style={{ height: h, background: i % 7 === 0 ? "var(--primary)" : "var(--wave)" }} />)}
-        </div>
+        <HeroWave bars={HERO_BARS} />
         <div className="relative max-w-xl">
           <p className="text-sm font-medium text-primary">{greeting()}</p>
           <h1 className="mt-1 text-3xl font-semibold tracking-tight md:text-4xl"><T>What are we making today?</T></h1>
