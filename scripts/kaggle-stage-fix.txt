@@ -1,0 +1,24 @@
+def stage(name, installs, script_body, need_token=False):
+    print('\n' + '=' * 70 + f'\nSTAGE {name}\n' + '=' * 70, flush=True)
+    if need_token and not HF_TOKEN:
+        print('SKIPPED: needs HF_TOKEN'); return
+    venv = f'/kaggle/working/venv_{name}'
+    if not os.path.exists(venv):
+        subprocess.run([sys.executable, '-m', 'venv', '--system-site-packages', '--without-pip', venv], check=True)
+        subprocess.run(f'curl -sS https://bootstrap.pypa.io/get-pip.py -o /kaggle/working/get-pip.py && {venv}/bin/python /kaggle/working/get-pip.py -q 2>&1 | tail -3', shell=True, check=True)
+    for cmd in installs:
+        r = subprocess.run(f'{venv}/bin/pip -q install {cmd} 2>&1 | tail -6', shell=True, capture_output=True, text=True); print(r.stdout[-1200:])
+    r = subprocess.run([f'{venv}/bin/python', '-c', 'import torch;print(torch.__version__.split("+")[0]);print(torch.__file__)'], capture_output=True, text=True)
+    o = r.stdout.split()
+    if len(o) == 2 and venv in o[1]:   # this stage has its own torch: give it a matching torchvision / torchaudio (the system ones are for another torch)
+        v = o[0].split('.'); tvv = f'0.{int(v[1]) + 15}.{v[2]}'
+        r = subprocess.run(f'{venv}/bin/pip -q install --no-deps --force-reinstall torchvision=={tvv} torchaudio=={o[0]} 2>&1 | tail -4', shell=True, capture_output=True, text=True)
+        print('torch', o[0], '-> torchvision', tvv, r.stdout[-400:])
+    path = f'/kaggle/working/stage_{name}.py'
+    open(path, 'w').write('import sys; sys.path.insert(0, "/kaggle/working")\nfrom common import *\n' + script_body)
+    env = dict(os.environ, CUDA_VISIBLE_DEVICES='0', HF_TOKEN=HF_TOKEN, HUGGING_FACE_HUB_TOKEN=HF_TOKEN, TOKENIZERS_PARALLELISM='false', PYTHONWARNINGS='ignore')
+    p = subprocess.Popen([f'{venv}/bin/python', path], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    for line in p.stdout:
+        if '%|' in line or line.strip() == '': continue
+        print(line.rstrip()[:400], flush=True)
+    p.wait(); print(f'stage {name} exit code', p.returncode)
