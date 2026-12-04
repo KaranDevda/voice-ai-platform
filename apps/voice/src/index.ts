@@ -499,7 +499,10 @@ async function buildSession(
     speechEndLagMs: sttIsDeepgram(p.language) ? Number(env("ENDPOINTING_MS") ?? 300) : 0,
     greeting: p.greeting ? (p.opening ? `${disclosure} ${p.opening}`.trim() : p.language === "hi" ? GREETING_HI : p.language === "en-hi" ? GREETING_HINGLISH : greeting) : undefined,
     resumeAfterHandoff: !o.phone,
-    bargeOnVoice: o.phone, // Browser calls confirm interruptions with recognized words to avoid reacting to speaker echo.
+    // Phone calls stop on the caller's voice. Browser calls with Deepgram confirm interruptions with recognised words (to avoid speaker echo); local
+    // Whisper sends no partial words, so waiting for words meant waiting for the whole reply to be transcribed (seconds). The browser mic has
+    // echo cancellation on, so the voice detector stops the AI within ~0.1-0.2 s. BROWSER_BARGE=words brings the old behaviour back.
+    bargeOnVoice: o.phone || (!sttIsDeepgram(p.language) && env("BROWSER_BARGE") !== "words"),
     fallback: p.language === "hi" ? FALLBACK_HI : FALLBACK, send: io.send, sendAudio: io.sendAudio, log: (l) => console.log(`[${tag}] ${l}`),
   });
   const record: SessionRecord | null = user?.permissions.includes("calls.place")
