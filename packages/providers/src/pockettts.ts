@@ -137,17 +137,41 @@ export function linearToMulaw(sample: number): number {
   return ~(sign | (exp << 4) | mant) & 0xff;
 }
 
-/** Averages groups of `factor` samples (a crude low-pass) then µ-law encodes: 24 kHz in, 8 kHz out when factor is 3. */
-export function pcmToMulaw8k(samples: Int16Array, rate: number): Uint8Array {
+const LOWPASS_TAPS = 49;
+const lowpassCache = new Map<number, Float64Array>();
+/** Windowed-sinc low-pass that cuts at 3.6 kHz (a phone line carries up to 4 kHz), so speech keeps its edges and nothing folds back as hiss. */
+function lowpassFor(rate: number): Float64Array {
+  let k = lowpassCache.get(rate);
+  if (k) return k;
+  const fc = 3600 / rate, mid = (LOWPASS_TAPS - 1) / 2;
+  k = new Float64Array(LOWPASS_TAPS);
+  let sum = 0;
+  for (let i = 0; i < LOWPASS_TAPS; i++) {
+    const x = i - mid, sinc = x === 0 ? 2 * fc : Math.sin(2 * Math.PI * fc * x) / (Math.PI * x);
+    k[i] = sinc * (0.54 - 0.46 * Math.cos((2 * Math.PI * i) / (LOWPASS_TAPS - 1)));
+    sum += k[i]!;
+  }
+  for (let i = 0; i < LOWPASS_TAPS; i++) k[i]! /= sum;
+  lowpassCache.set(rate, k);
+  return k;
+}
+
+/** Low-pass filters then keeps every `factor`-th sample and µ-law encodes: 24 kHz in, 8 kHz out when factor is 3.
+ *  `context` is the last samples of the previous chunk (see `MULAW_CONTEXT`), so a stream has no seam between chunks. */
+export function pcmToMulaw8k(samples: Int16Array, rate: number, context?: Int16Array): Uint8Array {
   const factor = Math.max(1, Math.round(rate / 8000));
   const out = new Uint8Array(Math.floor(samples.length / factor));
+  if (factor === 1) { for (let i = 0; i < out.length; i++) out[i] = linearToMulaw(samples[i]!); return out; }
+  const k = lowpassFor(rate), ctx = context ?? new Int16Array(0), at = (j: number) => (j >= 0 ? samples[j]! : ctx[ctx.length + j] ?? 0);
   for (let i = 0; i < out.length; i++) {
-    let sum = 0;
-    for (let k = 0; k < factor; k++) sum += samples[i * factor + k]!;
-    out[i] = linearToMulaw(Math.round(sum / factor));
+    let acc = 0;
+    for (let t = 0; t < LOWPASS_TAPS; t++) acc += k[t]! * at(i * factor - t);
+    out[i] = linearToMulaw(Math.max(-32768, Math.min(32767, Math.round(acc))));
   }
   return out;
 }
+/** How many input samples of the previous chunk `pcmToMulaw8k` needs as `context`. */
+export const MULAW_CONTEXT = LOWPASS_TAPS - 1;
 
 /** Self-hosted, free TTS and voice cloning (Kyutai Pocket TTS, MIT). Runs on CPU; see docs/POCKET_TTS.md. */
 export function createPocketTts(config: PocketTtsConfig): TtsAdapter & SpeechSynthesizer & {
@@ -256,14 +280,18 @@ export function createPocketTts(config: PocketTtsConfig): TtsAdapter & SpeechSyn
 
     async *synthesize({ text, providerVoiceId, hindiVoice, signal }): AsyncGenerator<MulawFrame> {
       // Down-sampling needs whole groups of samples, so any remainder waits for the next chunk instead of being dropped.
-      let rest = new Int16Array(0);
+      let rest = new Int16Array(0), context = new Int16Array(0);
       for await (const { rate, samples } of sentencePcm(text, providerVoiceId, signal, hindiVoice)) {
         const factor = Math.max(1, Math.round(rate / 8000));
         const all = new Int16Array(rest.length + samples.length);
         all.set(rest); all.set(samples, rest.length);
         const whole = all.length - (all.length % factor);
         rest = all.slice(whole);
-        if (whole) yield pcmToMulaw8k(all.subarray(0, whole), rate);
+        if (whole) {
+          const part = all.subarray(0, whole);
+          yield pcmToMulaw8k(part, rate, context);
+          context = part.slice(Math.max(0, part.length - MULAW_CONTEXT));
+        }
       }
     },
 
