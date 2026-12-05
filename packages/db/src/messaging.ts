@@ -13,6 +13,9 @@ export class MessagingError extends Error {}
 
 const clean = (s: string) => s.normalize("NFC").replace(/\r\n/g, "\n").trim();
 const checkBody = (body: string) => { if (!body) throw new MessagingError("write the message"); if (body.length > 1000) throw new MessagingError("the message can be at most 1000 characters"); };
+export type Channel = "sms" | "whatsapp";
+const channelOf = (v?: string | null): Channel => (v === "whatsapp" ? "whatsapp" : "sms");
+const waTpl = (v: string | null | undefined, channel: Channel) => { const t = (v ?? "").trim(); if (channel !== "whatsapp") return null; if (t && !/^[a-z0-9_]{1,200}$/.test(t)) throw new MessagingError("a WhatsApp template name uses only lowercase letters, digits and _"); return t || null; };
 const dlt = (v?: string | null) => { const t = (v ?? "").trim(); if (t && !/^[0-9]{6,30}$/.test(t)) throw new MessagingError("a DLT template ID is digits only"); return t || null; };
 
 /** People the actor may see, with one of the tags, who may be messaged (not Do Not Disturb, consent not denied or withdrawn). */
@@ -30,25 +33,27 @@ async function reachableByTags(tx: Parameters<Parameters<typeof withOrg>[2]>[0],
  * Queues one text to everyone with the tags. The worker sends it, only inside the calling hours and never to a person who is on Do Not
  * Disturb or has no consent (checked again at send time).
  */
-export async function queueSmsToTags(db: Db, actor: AuthUser, input: { tags: string[]; body: string; dltTemplateId?: string | null }) {
+export async function queueSmsToTags(db: Db, actor: AuthUser, input: { tags: string[]; body: string; dltTemplateId?: string | null; channel?: string; waTemplate?: string | null }) {
   assertAuthorized(actor, "calls.place");
   const body = clean(input.body); checkBody(body);
-  const dltTemplateId = dlt(input.dltTemplateId);
+  const channel = channelOf(input.channel), waTemplate = waTpl(input.waTemplate, channel);
+  const dltTemplateId = channel === "sms" ? dlt(input.dltTemplateId) : null;
   return withOrg(db, actor.orgId, async (tx) => {
     await assertKyc(tx, actor.orgId);
     await assertCredit(tx, actor.orgId);
     const ids = await reachableByTags(tx, actor, input.tags);
-    for (let i = 0; i < ids.length; i += 500) await tx.insert(smsMessages).values(ids.slice(i, i + 500).map((leadId) => ({ orgId: actor.orgId, leadId, direction: "outbound" as const, body, dltTemplateId, createdBy: actor.id })));
+    for (let i = 0; i < ids.length; i += 500) await tx.insert(smsMessages).values(ids.slice(i, i + 500).map((leadId) => ({ orgId: actor.orgId, leadId, direction: "outbound" as const, body, dltTemplateId, channel, waTemplate, createdBy: actor.id })));
     await writeAudit(tx, { orgId: actor.orgId, actorUserId: actor.id, action: "sms.queue", entity: "sms_messages", after: { people: ids.length, tags: input.tags } });
     return { queued: ids.length };
   });
 }
 
 /** One text to one lead. */
-export async function queueSmsToLead(db: Db, actor: AuthUser, input: { leadId: string; body: string; dltTemplateId?: string | null }) {
+export async function queueSmsToLead(db: Db, actor: AuthUser, input: { leadId: string; body: string; dltTemplateId?: string | null; channel?: string; waTemplate?: string | null }) {
   assertAuthorized(actor, "calls.place");
   const body = clean(input.body); checkBody(body);
-  const dltTemplateId = dlt(input.dltTemplateId);
+  const channel = channelOf(input.channel), waTemplate = waTpl(input.waTemplate, channel);
+  const dltTemplateId = channel === "sms" ? dlt(input.dltTemplateId) : null;
   return withOrg(db, actor.orgId, async (tx) => {
     const visible = scopeCondition(actor, "leads.read", { orgId: leads.orgId, teamId: leads.teamId, ownerUserId: leads.ownerUserId });
     const [lead] = await tx.select({ id: leads.id, dnd: leads.dndFlag, consent: leads.consentStatus }).from(leads).where(and(visible, eq(leads.id, input.leadId)));
@@ -57,7 +62,7 @@ export async function queueSmsToLead(db: Db, actor: AuthUser, input: { leadId: s
     if (!lead) throw new MessagingError("lead not found");
     if (lead.dnd) throw new MessagingError("this number is on Do Not Disturb, so it cannot be messaged");
     if (lead.consent === "denied" || lead.consent === "withdrawn") throw new MessagingError("this person has no consent to be messaged");
-    await tx.insert(smsMessages).values({ orgId: actor.orgId, leadId: lead.id, direction: "outbound", body, dltTemplateId, createdBy: actor.id });
+    await tx.insert(smsMessages).values({ orgId: actor.orgId, leadId: lead.id, direction: "outbound", body, dltTemplateId, channel, waTemplate, createdBy: actor.id });
     await writeAudit(tx, { orgId: actor.orgId, actorUserId: actor.id, action: "sms.queue", entity: "leads", entityId: lead.id });
     return { queued: 1 };
   });
@@ -67,7 +72,7 @@ export async function listSms(db: Db, actor: AuthUser) {
   assertAuthorized(actor, "calls.place");
   const showPhone = actor.permissions.includes("leads.pii.read");
   return withOrg(db, actor.orgId, async (tx) => {
-    const rows = await tx.select({ id: smsMessages.id, direction: smsMessages.direction, body: smsMessages.body, status: smsMessages.status, error: smsMessages.error, createdAt: smsMessages.createdAt, name: leads.name, phone: leads.phoneE164 })
+    const rows = await tx.select({ id: smsMessages.id, direction: smsMessages.direction, body: smsMessages.body, status: smsMessages.status, channel: smsMessages.channel, error: smsMessages.error, createdAt: smsMessages.createdAt, name: leads.name, phone: leads.phoneE164 })
       .from(smsMessages).leftJoin(leads, eq(leads.id, smsMessages.leadId)).orderBy(desc(smsMessages.createdAt)).limit(100);
     const counts = await tx.select({ status: smsMessages.status, n: sql<number>`count(*)::int` }).from(smsMessages).groupBy(smsMessages.status);
     return { rows: rows.map((r) => ({ ...r, phone: r.phone ? (showPhone ? r.phone : maskPhone(r.phone)) : null })), counts: Object.fromEntries(counts.map((c) => [c.status, c.n])) as Record<string, number> };
@@ -84,7 +89,7 @@ export async function listSmsForLead(db: Db, actor: AuthUser, leadId: string) {
 
 // ------------------------------------------------------------------------------------------ sequences
 
-export interface SequenceInput { name: string; steps: { delayMin: number; body: string; dltTemplateId?: string | null }[] }
+export interface SequenceInput { name: string; steps: { delayMin: number; body: string; dltTemplateId?: string | null; channel?: string; waTemplate?: string | null }[] }
 
 export interface StepProgress {
   step: number;
@@ -137,7 +142,8 @@ export async function createSequence(db: Db, actor: AuthUser, input: SequenceInp
   const steps = input.steps.map((s, i) => {
     const body = clean(s.body); checkBody(body);
     if (!Number.isInteger(s.delayMin) || s.delayMin < 0 || s.delayMin > 43200) throw new MessagingError(`step ${i + 1}: the wait must be 0 to 43200 minutes`);
-    return { delayMin: s.delayMin, body, dltTemplateId: dlt(s.dltTemplateId) };
+    const channel = channelOf(s.channel);
+    return { delayMin: s.delayMin, body, dltTemplateId: channel === "sms" ? dlt(s.dltTemplateId) : null, channel, waTemplate: waTpl(s.waTemplate, channel) };
   });
   return withOrg(db, actor.orgId, async (tx) => {
     const [q] = await tx.insert(sequences).values({ orgId: actor.orgId, name, createdBy: actor.id }).returning();
@@ -299,13 +305,13 @@ export async function updateSequence(db: Db, actor: AuthUser, sequenceId: string
 
 // ------------------------------------------------------------------------------------------ the sender (worker)
 
-export interface SmsJob { id: string; orgId: string; phone: string; body: string; dltTemplateId: string | null; personName: string | null; personFields: Record<string, string> }
+export interface SmsJob { channel: Channel; waTemplate: string | null; id: string; orgId: string; phone: string; body: string; dltTemplateId: string | null; personName: string | null; personFields: Record<string, string> }
 
 /** One round: follow-up steps that are due become queued texts, then the next queued texts (inside the calling hours) are handed out. Run by ONE worker. */
 export async function smsRound(db: Db, limit = 20): Promise<SmsJob[]> {
   await db.execute(sql`select worker_sequence_tick(50)`);
-  const r = await db.execute<{ id: string; org_id: string; phone: string; body: string; dlt_template_id: string | null; person_name: string | null; person_fields: Record<string, string> | null }>(sql`select * from worker_sms_claim(${limit})`);
-  return r.rows.map((x) => ({ id: x.id, orgId: x.org_id, phone: x.phone, body: x.body, dltTemplateId: x.dlt_template_id, personName: x.person_name, personFields: x.person_fields ?? {} }));
+  const r = await db.execute<{ id: string; org_id: string; phone: string; body: string; dlt_template_id: string | null; person_name: string | null; person_fields: Record<string, string> | null; channel: string; wa_template: string | null }>(sql`select * from worker_sms_claim(${limit})`);
+  return r.rows.map((x) => ({ channel: channelOf(x.channel), waTemplate: x.wa_template, id: x.id, orgId: x.org_id, phone: x.phone, body: x.body, dltTemplateId: x.dlt_template_id, personName: x.person_name, personFields: x.person_fields ?? {} }));
 }
 
 export async function smsDone(db: Db, id: string, ok: boolean, providerUuid?: string, error?: string) {

@@ -9,7 +9,7 @@ import { Table, Td, Th, Tr } from "./ui/table";
 import { formatDateTime, titleCase } from "@/lib/utils";
 import { T, useLang } from "./t";
 
-interface Row { id: string; direction: string; body: string; status: string; error: string | null; createdAt: string; name: string | null; phone: string | null }
+interface Row { channel?: string; id: string; direction: string; body: string; status: string; error: string | null; createdAt: string; name: string | null; phone: string | null }
 const TONE: Record<string, "success" | "danger" | "neutral" | "warning"> = { sent: "success", received: "neutral", queued: "warning", sending: "warning", failed: "danger" };
 
 /** Send a text to everyone with a tag, and see what was sent. */
@@ -24,11 +24,13 @@ export function SmsAdmin({ counts, rows, templates }: { counts: Record<string, n
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   const [tplName, setTplName] = useState("");
+  const [channel, setChannel] = useState<"sms" | "whatsapp">("sms");
+  const [waTemplate, setWaTemplate] = useState("");
 
   async function send(e: FormEvent) {
     e.preventDefault();
     setBusy(true); setError(""); setNote("");
-    const res = await fetch("/api/sms", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ body: text, tags: tags.split(/[,;|]/).map((t) => t.trim()).filter(Boolean) }) });
+    const res = await fetch("/api/sms", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ body: text, channel, ...(channel === "whatsapp" && waTemplate.trim() ? { waTemplate: waTemplate.trim() } : {}), tags: tags.split(/[,;|]/).map((t) => t.trim()).filter(Boolean) }) });
     setBusy(false);
     const b = await res.json().catch(() => ({}));
     if (!res.ok) return setError(b.message ?? b.issues?.[0]?.message ?? b.error ?? "Could not queue the message");
@@ -58,9 +60,11 @@ export function SmsAdmin({ counts, rows, templates }: { counts: Record<string, n
   return (
     <div className="grid gap-6">
       <Card>
-        <CardHeader title="Send a text" description="To everyone with one of these tags (add tags when you import contacts on the Leads page)." />
+        <CardHeader title="Send a text or WhatsApp message" description="To everyone with one of these tags (add tags when you import contacts on the Leads page)." />
         <CardBody>
           <form onSubmit={send} className="grid gap-3">
+            <Field label="Send by"><select value={channel} onChange={(e) => setChannel(e.target.value as "sms" | "whatsapp")} className="h-9 rounded-md border border-border bg-background px-2 text-sm"><option value="sms">SMS</option><option value="whatsapp">WhatsApp</option></select></Field>
+            {channel === "whatsapp" && <Field label="WhatsApp template name" hint="The template approved in Meta (one variable, filled with your message). Needed to start a chat; leave empty only for people who wrote to you in the last 24 hours."><Input value={waTemplate} onChange={(e) => setWaTemplate(e.target.value)} maxLength={200} /></Field>}
             <Field label="Tags" hint="Use tags already on your imported leads, e.g. diwali or vip. Commas select people matching any listed tag."><Input value={tags} onChange={(e) => setTags(e.target.value)} required /></Field>
             {templates.length > 0 && <Field label="Start from a template"><select defaultValue="" onChange={(e) => pickTemplate(e.target.value)} className="h-9 w-full rounded-md border border-border bg-background px-2 text-sm"><option value=""><T>Choose…</T></option>{templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></Field>}
             <Field label="Message" hint={`${text.length} / 1000. Use {{name}}, {{first_name}} or an imported column like {{city}}; {{name|there}} gives a fallback. Plivo currently routes India SMS over international (ILDO) routes; its DLT fields are deprecated.`}><Textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} maxLength={1000} required /></Field>
@@ -91,7 +95,7 @@ export function SmsAdmin({ counts, rows, templates }: { counts: Record<string, n
               <Tr key={r.id}>
                 <Td className="whitespace-nowrap">{formatDateTime(r.createdAt, lang)}</Td>
                 <Td>{r.name ?? "-"}<div className="text-xs text-muted-foreground">{r.phone}</div></Td>
-                <Td>{titleCase(r.direction)}</Td>
+                <Td>{titleCase(r.direction)}{r.channel === "whatsapp" && <div><Badge tone="success">WhatsApp</Badge></div>}</Td>
                 <Td className="max-w-md">{r.body}</Td>
                 <Td><Badge tone={TONE[r.status] ?? "neutral"}>{titleCase(r.status)}</Badge>{r.error && <div className="mt-1 text-xs text-danger">{r.error}</div>}</Td>
               </Tr>
