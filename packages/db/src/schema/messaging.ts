@@ -19,6 +19,9 @@ export const smsMessages = pgTable(
     status: text("status", { enum: SMS_STATUSES }).notNull().default("queued"),
     /** India: the DLT-registered template this text matches. */
     dltTemplateId: text("dlt_template_id"),
+    /** "sms" or "whatsapp". For WhatsApp, waTemplate is the Meta-approved template name. */
+    channel: text("channel", { enum: ["sms", "whatsapp"] }).notNull().default("sms"),
+    waTemplate: text("wa_template"),
     providerUuid: text("provider_uuid"),
     error: text("error"),
     enrollmentId: uuid("enrollment_id"),
@@ -54,6 +57,8 @@ export const sequenceSteps = pgTable(
     delayMin: integer("delay_min").notNull().default(0),
     body: text("body").notNull(),
     dltTemplateId: text("dlt_template_id"),
+    channel: text("channel", { enum: ["sms", "whatsapp"] }).notNull().default("sms"),
+    waTemplate: text("wa_template"),
   },
   (t) => [uniqueIndex("sequence_steps_position_uq").on(t.sequenceId, t.position), orgIsolationPolicy()],
 ).enableRLS();

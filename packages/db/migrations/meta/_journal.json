@@ -414,6 +414,13 @@
       "when": 1794908112005,
       "tag": "0058_crm_native",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1795000000000,
+      "tag": "0059_whatsapp_channel",
+      "breakpoints": true
     }
   ]
 }

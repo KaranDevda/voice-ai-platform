@@ -3,7 +3,7 @@ import { createSequence, listSequences } from "@voiceai/db";
 import { toResponse } from "@/lib/api-errors";
 import { assertSameOrigin, getDb, requireUser } from "@/lib/server";
 
-const body = z.object({ name: z.string().trim().min(1).max(120), steps: z.array(z.object({ delayMin: z.number().int().min(0).max(43200), body: z.string().min(1).max(1000), dltTemplateId: z.string().max(30).optional() })).min(1).max(10) });
+const body = z.object({ name: z.string().trim().min(1).max(120), steps: z.array(z.object({ delayMin: z.number().int().min(0).max(43200), body: z.string().min(1).max(1000), dltTemplateId: z.string().max(30).optional(), channel: z.enum(["sms", "whatsapp"]).optional(), waTemplate: z.string().max(200).optional() })).min(1).max(10) });
 
 export async function GET() {
   const user = await requireUser();
