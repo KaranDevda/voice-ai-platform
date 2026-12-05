@@ -1,10 +1,12 @@
 import { z } from "zod";
 import { createIntegration, listIntegrations } from "@voiceai/db";
-import { assertPublicUrl } from "@voiceai/providers";
+import { assertPublicUrl, CRM_PROVIDERS } from "@voiceai/providers";
 import { toResponse } from "@/lib/api-errors";
 import { assertSameOrigin, getDb, requireUser } from "@/lib/server";
 
-const body = z.object({ name: z.string().trim().min(1).max(80), url: z.string().url().max(500), events: z.array(z.string().max(40)).max(10).optional() });
+const body = z.object({ name: z.string().trim().min(1).max(80), url: z.string().url().max(500), events: z.array(z.string().max(40)).max(10).optional(),
+  provider: z.enum(["webhook", ...CRM_PROVIDERS]).optional(),
+  credentials: z.object({ accessToken: z.string().trim().max(4000).optional(), refreshToken: z.string().trim().max(4000).optional(), clientId: z.string().trim().max(500).optional(), clientSecret: z.string().trim().max(1000).optional(), tokenUrl: z.string().url().max(500).optional() }).optional() });
 
 export async function GET() {
   const user = await requireUser();
@@ -20,6 +22,7 @@ export async function POST(req: Request) {
   try {
     const b = body.parse(await req.json().catch(() => null));
     await assertPublicUrl(b.url);
+    if (b.credentials?.tokenUrl) await assertPublicUrl(b.credentials.tokenUrl);
     return Response.json(await createIntegration(getDb(), user, b), { status: 201 });
   } catch (err) { return toResponse(err); }
 }

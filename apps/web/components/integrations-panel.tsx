@@ -9,8 +9,16 @@ import { Table, Td, Th, Tr } from "./ui/table";
 import { formatDateTime, titleCase } from "@/lib/utils";
 import { T, useLang } from "./t";
 
-interface Endpoint { id: string; name: string; url: string; events: string[]; active: boolean; createdAt: string; counts: Record<string, number>; lastDeliveredAt: string | null; test: { status: string; lastStatus: number | null; lastError: string | null; createdAt: string } | null; lastHealthStatus?: string | null; lastCheckedAt?: string | null; lastHealthJson?: { checks: Array<{ check: string; level: string; detail: string }> } | null }
+interface Endpoint { id: string; name: string; provider: string; url: string; events: string[]; active: boolean; createdAt: string; counts: Record<string, number>; lastDeliveredAt: string | null; test: { status: string; lastStatus: number | null; lastError: string | null; createdAt: string } | null; lastHealthStatus?: string | null; lastCheckedAt?: string | null; lastHealthJson?: { checks: Array<{ check: string; level: string; detail: string }> } | null }
 interface Delivery { id: string; endpointId: string; event: string; status: string; attempts: number; lastStatus: number | null; lastError: string | null; nextAttemptAt: string; createdAt: string }
+const PROVIDERS = [
+  { key: "webhook", label: "Other / my own system (signed webhook)", hint: "https://" },
+  { key: "hubspot", label: "HubSpot", hint: "https://api.hubapi.com" },
+  { key: "salesforce", label: "Salesforce", hint: "https://yourcompany.my.salesforce.com" },
+  { key: "zoho", label: "Zoho CRM", hint: "https://www.zohoapis.in (or .com / .eu)" },
+  { key: "dynamics", label: "Microsoft Dynamics 365", hint: "https://yourorg.crm.dynamics.com" },
+];
+const providerLabel = (k: string) => PROVIDERS.find((p) => p.key === k)?.label ?? k;
 const TONE: Record<string, "success" | "danger" | "warning" | "neutral"> = { delivered: "success", failed: "danger", pending: "warning", sending: "warning" };
 const EVENT_NOTE: Record<string, string> = { "call.completed": "a call ended", "call.analyzed": "summary, sentiment and next step are ready", "lead.created": "a new lead", "lead.status_changed": "a lead's status changed" };
 
@@ -20,6 +28,10 @@ export function IntegrationsPanel({ canEdit, events, endpoints, deliveries }: { 
   const router = useRouter();
   const [name, setName] = useState("");
   const [url, setUrl] = useState("https://");
+  const [provider, setProvider] = useState("webhook");
+  const [token, setToken] = useState("");
+  const [adv, setAdv] = useState({ refreshToken: "", clientId: "", clientSecret: "", tokenUrl: "" });
+  const native = provider !== "webhook";
   const [chosen, setChosen] = useState<string[]>(events);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -37,11 +49,12 @@ export function IntegrationsPanel({ canEdit, events, endpoints, deliveries }: { 
   async function create(e: FormEvent) {
     e.preventDefault();
     setBusy(true); setError(""); setSecret(null);
-    const res = await fetch("/api/integrations", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, url, events: chosen }) });
+    const res = await fetch("/api/integrations", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, url, events: chosen, provider, ...(native ? { credentials: { accessToken: token || undefined, ...Object.fromEntries(Object.entries(adv).filter(([, v]) => v)) } } : {}) }) });
     const b = await res.json().catch(() => ({}));
     setBusy(false);
     if (!res.ok) return setError(b.message ?? b.issues?.[0]?.message ?? b.error ?? "Could not add it");
-    setSecret({ name, value: b.secret }); setName(""); setUrl("https://");
+    if (native) setSecret(null); else setSecret({ name, value: b.secret });
+    setName(""); setUrl("https://"); setToken(""); setAdv({ refreshToken: "", clientId: "", clientSecret: "", tokenUrl: "" }); setProvider("webhook");
     router.refresh();
   }
   async function act(id: string, action: string) {
@@ -90,17 +103,36 @@ export function IntegrationsPanel({ canEdit, events, endpoints, deliveries }: { 
 
       {canEdit && (
         <Card>
-          <CardHeader title="Add an address" description="Must start with https:// and be reachable on the public internet (addresses inside a private network are refused)." />
+          <CardHeader title="Connect a CRM or add an address" description="Pick your CRM, or a webhook for your own system. Addresses must start with https:// and be on the public internet." />
           <CardBody>
             <form onSubmit={create} className="grid gap-3">
+              <Field label="CRM">
+                <select className="h-9 rounded-md border border-border bg-background px-2 text-sm" value={provider} onChange={(e) => { setProvider(e.target.value); setUrl(PROVIDERS.find((p) => p.key === e.target.value)?.key === "hubspot" ? "https://api.hubapi.com" : "https://"); }}>
+                  {PROVIDERS.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
+                </select>
+              </Field>
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label="Name"><Input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} required /></Field>
-                <Field label="Address"><Input type="url" value={url} onChange={(e) => setUrl(e.target.value)} maxLength={500} required /></Field>
+                <Field label={native ? `${providerLabel(provider)} address` : "Address"}><Input type="url" placeholder={PROVIDERS.find((p) => p.key === provider)?.hint} value={url} onChange={(e) => setUrl(e.target.value)} maxLength={500} required /></Field>
               </div>
+              {native && (
+                <div className="grid gap-3 rounded-md bg-muted/40 p-3">
+                  <Field label={provider === "hubspot" ? "Private app access token" : "Access token"}><Input type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} maxLength={4000} /></Field>
+                  <p className="text-xs text-muted-foreground"><T>Calls, summaries and status changes are saved on the contact with the same phone number (a new contact is created if there is none). Access tokens of Salesforce, Zoho and Dynamics expire after about an hour: for those, fill in the refresh details below instead, so a new token is fetched automatically.</T></p>
+                  {provider !== "hubspot" && (
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <Field label="Refresh token"><Input type="password" autoComplete="off" value={adv.refreshToken} onChange={(e) => setAdv({ ...adv, refreshToken: e.target.value })} /></Field>
+                      <Field label="Token URL"><Input type="url" placeholder="https://login.salesforce.com/services/oauth2/token" value={adv.tokenUrl} onChange={(e) => setAdv({ ...adv, tokenUrl: e.target.value })} /></Field>
+                      <Field label="Client ID"><Input autoComplete="off" value={adv.clientId} onChange={(e) => setAdv({ ...adv, clientId: e.target.value })} /></Field>
+                      <Field label="Client secret"><Input type="password" autoComplete="off" value={adv.clientSecret} onChange={(e) => setAdv({ ...adv, clientSecret: e.target.value })} /></Field>
+                    </div>
+                  )}
+                </div>
+              )}
               <fieldset className="grid gap-1 text-sm"><legend className="mb-1 font-medium"><T>Send me</T></legend>
                 {events.map((ev) => <label key={ev} className="flex items-center gap-2"><input type="checkbox" checked={chosen.includes(ev)} onChange={(e) => setChosen((c) => (e.target.checked ? [...c, ev] : c.filter((x) => x !== ev)))} /> <code>{ev}</code> <span className="text-muted-foreground">{EVENT_NOTE[ev]}</span></label>)}
               </fieldset>
-              <div><Button type="submit" disabled={busy || !name.trim() || chosen.length === 0}>{busy ? "Adding…" : "Add address"}</Button></div>
+              <div><Button type="submit" disabled={busy || !name.trim() || chosen.length === 0 || (native && !token && !adv.refreshToken)}>{busy ? "Adding…" : native ? "Connect" : "Add address"}</Button></div>
             </form>
           </CardBody>
         </Card>
@@ -113,7 +145,7 @@ export function IntegrationsPanel({ canEdit, events, endpoints, deliveries }: { 
         const tone = !e.active ? "neutral" : e.test?.status === "delivered" ? "success" : e.test?.status === "failed" || bad ? "danger" : testPending ? "warning" : "neutral";
         return (
           <Card key={e.id}>
-            <CardHeader title={e.name} description={e.url} action={<Badge tone={tone}>{status}</Badge>} />
+            <CardHeader title={e.name} description={`${providerLabel(e.provider)} · ${e.url}`} action={<Badge tone={tone}>{status}</Badge>} />
             <CardBody className="grid gap-2 text-sm">
               <div className="text-muted-foreground"><T>Last 7 days:</T> {e.counts.delivered ?? 0} <T>delivered ·</T> {(e.counts.pending ?? 0) + (e.counts.sending ?? 0)} <T>waiting ·</T> {e.counts.failed ?? 0} <T>failed</T>{e.lastDeliveredAt ? ` · last delivered ${formatDateTime(e.lastDeliveredAt, lang)}` : ""}</div>
               {e.test ? <p role="status" className="text-muted-foreground"><T>Last test</T> {formatDateTime(e.test.createdAt, lang)}: {titleCase(e.test.status)}{e.test.lastStatus ? ` · HTTP ${e.test.lastStatus}` : ""}{e.test.lastError ? ` · ${e.test.lastError}` : ""}</p> : <p className="text-muted-foreground"><T>No connection test has run yet.</T></p>}
