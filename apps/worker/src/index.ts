@@ -10,8 +10,8 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { rm } from "node:fs/promises";
 import { resolve, sep } from "node:path";
-import { campaignTick, createDb, crmClaim, crmDone, dialToken, heartbeat, lowBalanceDue, lowBalanceSent, refreshExchangeRatesIfStale, smsDone, smsRound, listExpiredRecordings, listExpiredTranscripts, listPendingAnalysis, loadCallForAnalysis, purgeRecording, purgeTranscript, recordAnalysisFailure, reportDial, saveAnalysis, startPlatformSecrets } from "@voiceai/db";
-import { createAskG1, createPlivo, S3Recordings, sendCrmWebhook, sendEmail, smtpFromEnv, type LlmAdapter } from "@voiceai/providers";
+import { campaignTick, createDb, crmClaim, crmDone, dialToken, openCredentials, heartbeat, lowBalanceDue, lowBalanceSent, refreshExchangeRatesIfStale, smsDone, smsRound, listExpiredRecordings, listExpiredTranscripts, listPendingAnalysis, loadCallForAnalysis, purgeRecording, purgeTranscript, recordAnalysisFailure, reportDial, saveAnalysis, startPlatformSecrets } from "@voiceai/db";
+import { createAskG1, createPlivo, S3Recordings, sendCrmWebhook, sendToCrm, type CrmProvider, sendEmail, smtpFromEnv, type LlmAdapter } from "@voiceai/providers";
 import { analyzeCall } from "./analyze";
 import { renderTemplate } from "@voiceai/shared";
 
@@ -141,7 +141,9 @@ async function runSms() {
 async function runCrm() {
   const jobs = await crmClaim(db, 20);
   await Promise.all(jobs.map(async (j) => {
-    const r = await sendCrmWebhook({ id: j.id, event: j.event, payload: j.payload, url: j.url, secret: j.secret });
+    const r = j.provider === "webhook"
+      ? await sendCrmWebhook({ id: j.id, event: j.event, payload: j.payload, url: j.url, secret: j.secret })
+      : await (async () => { try { return await sendToCrm({ provider: j.provider as CrmProvider, baseUrl: j.url, credentials: openCredentials(j.credentials_enc), event: j.event, payload: j.payload, lead: { name: j.lead_name, phone: j.lead_phone, email: j.lead_email } }); } catch (e) { return { ok: false, status: null, error: e instanceof Error ? e.message : "failed" }; } })();
     await crmDone(db, j.id, r.ok, r.status, r.error);
     log(`webhook ${j.id.slice(0, 8)} ${j.event}: ${r.ok ? "delivered" : `failed (${r.error}), attempt ${j.attempts}`}`);
   }));

@@ -115,7 +115,7 @@ export function healthVerdict(checks: HealthCheck[]): EndpointHealth["status"] {
 export async function endpointDeliveryStats(db: Db, actor: AuthUser, endpointId: string) {
   assertAuthorized(actor, "org_settings.read");
   return withOrg(db, actor.orgId, async (tx) => {
-    const [ep] = await tx.select({ id: crmEndpoints.id, url: crmEndpoints.url, secret: crmEndpoints.secret, active: crmEndpoints.active, events: crmEndpoints.events }).from(crmEndpoints).where(eq(crmEndpoints.id, endpointId));
+    const [ep] = await tx.select({ id: crmEndpoints.id, url: crmEndpoints.url, secret: crmEndpoints.secret, provider: crmEndpoints.provider, credentialsEnc: crmEndpoints.credentialsEnc, active: crmEndpoints.active, events: crmEndpoints.events }).from(crmEndpoints).where(eq(crmEndpoints.id, endpointId));
     if (!ep) return null;
     const since = new Date(Date.now() - 86_400_000);
     const [s] = await tx.select({

@@ -13,6 +13,10 @@ export const crmEndpoints = pgTable(
     name: text("name").notNull(),
     url: text("url").notNull(),
     secret: text("secret").notNull(),
+    /** "webhook" (signed web requests) or a named CRM. For a named CRM, `url` is the CRM's base address. */
+    provider: text("provider", { enum: ["webhook", "hubspot", "salesforce", "zoho", "dynamics"] }).notNull().default("webhook"),
+    /** Encrypted JSON of the CRM sign-in tokens (never sent to a browser). */
+    credentialsEnc: text("credentials_enc"),
     events: text("events").array().notNull().default([...CRM_EVENTS]),
     active: boolean("active").notNull().default(true),
     createdBy: uuid("created_by"),

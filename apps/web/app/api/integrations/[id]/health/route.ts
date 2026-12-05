@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { endpointDeliveryStats, healthVerdict, saveEndpointHealth, type EndpointHealth, type HealthCheck } from "@voiceai/db";
-import { assertPublicUrl, sendCrmWebhook } from "@voiceai/providers";
+import { endpointDeliveryStats, openCredentials, healthVerdict, saveEndpointHealth, type EndpointHealth, type HealthCheck } from "@voiceai/db";
+import { assertPublicUrl, sendCrmWebhook, sendToCrm, type CrmProvider } from "@voiceai/providers";
 import { toResponse } from "@/lib/api-errors";
 import { assertSameOrigin, getDb, requireUser } from "@/lib/server";
 
@@ -33,10 +33,13 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
     }
     if (addressOk) {
       const t0 = Date.now();
-      const r = await sendCrmWebhook({ id: `health-${Date.now()}`, event: "ping", url: endpoint.url, secret: endpoint.secret, payload: { event: "ping", created_at: new Date().toISOString(), data: { message: "Health check from Bizfy Voice AI." } } });
+      const payload = { event: "ping", created_at: new Date().toISOString(), data: { message: "Health check from Bizfy Voice AI." } };
+      const r = endpoint.provider === "webhook"
+        ? await sendCrmWebhook({ id: `health-${Date.now()}`, event: "ping", url: endpoint.url, secret: endpoint.secret, payload })
+        : await sendToCrm({ provider: endpoint.provider as CrmProvider, baseUrl: endpoint.url, credentials: openCredentials(endpoint.credentialsEnc), event: "ping", payload, lead: { name: null, phone: null, email: null } });
       const ms = Date.now() - t0;
-      if (!r.ok) checks.push({ check: "Accepts signed requests", level: "fail", detail: r.error ?? `answered ${r.status}` });
-      else checks.push({ check: "Accepts signed requests", level: ms > 3000 ? "warn" : "ok", detail: `answered ${r.status} in ${ms} ms over a valid HTTPS certificate${ms > 3000 ? " (slow: over 3 seconds)" : ""}.` });
+      if (!r.ok) checks.push({ check: endpoint.provider === "webhook" ? "Accepts signed requests" : "CRM sign-in works", level: "fail", detail: r.error ?? `answered ${r.status}` });
+      else checks.push({ check: endpoint.provider === "webhook" ? "Accepts signed requests" : "CRM sign-in works", level: ms > 3000 ? "warn" : "ok", detail: `answered ${r.status} in ${ms} ms over a valid HTTPS certificate${ms > 3000 ? " (slow: over 3 seconds)" : ""}.` });
     }
     const rate = stats.total ? stats.failed / stats.total : 0;
     checks.push(stats.total === 0

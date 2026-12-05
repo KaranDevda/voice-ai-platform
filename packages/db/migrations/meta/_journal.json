@@ -407,6 +407,13 @@
       "when": 1794821712005,
       "tag": "0057_avatar_recordings",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1794908112005,
+      "tag": "0058_crm_native",
+      "breakpoints": true
     }
   ]
 }
