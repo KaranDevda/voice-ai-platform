@@ -2,6 +2,13 @@
 
 This is an implementation audit of the supplied product list. “Implemented” means there is application code; it does not mean a production provider has been configured or tested. Recheck this file as integrations are added.
 
+## Update, 7 December 2026
+
+- **CRM connectors and WhatsApp (committed 5 December):** HubSpot, Salesforce, Zoho CRM and Dynamics 365 (contacts matched by phone, call notes logged; migration 0058). WhatsApp as a second channel next to SMS (Meta Cloud API, texts and follow-up sequence steps; migration 0059; keys `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`). Unit-tested against mocked answers only: **not yet run against a Meta account**. Only sending is built; incoming WhatsApp replies are not handled.
+- **Refunds from more gateways:** Razorpay (`refund.processed`, `payment.dispute.created`), Paystack (`refund.processed`) and PayPal (`PAYMENT.CAPTURE.REFUNDED` / `REVERSED`) now take the credit back, once per event and never more than the payment credited (migration 0060 lets a payment be found by its original reference too). Stripe and Cashfree already did. Flutterwave (no refund notice in its v3 webhooks) and Cryptomus (crypto) are still manual. Event shapes written from each gateway's documentation, not tested against a live account.
+- **SIP trunk monitoring:** the worker checks every Twilio trunk by itself every 5 minutes (job "SIP trunk monitor" on the worker health page), saves the verdict, and e-mails the organisation's admins once when a trunk turns degraded or down and once when it is ok again (needs SMTP; without it checks still run and the alert waits). Migration 0061. Tested against Postgres; the Twilio calls themselves are still mocked-only.
+- **Leads filters:** last call outcome (answered, missed, rejected, failed) and "replied with a word" (case-insensitive match in the texts and WhatsApp messages the lead sent). Both carry through to the CSV export.
+
 ## Update, 27 November 2026
 
 - **Cashfree Payments added as a wallet top-up gateway** (rupees: UPI, cards, netbanking). Create order (`POST /pg/orders`) then Cashfree's own checkout page (`/billing/cashfree`); `POST /api/billing/cashfree-webhook` checks the signature (HMAC-SHA256 of timestamp + body, base64), asks Cashfree whether the order is paid, then credits once; refunds take the credit back. Keys: `CASHFREE_PG_APP_ID`, `CASHFREE_PG_SECRET_KEY`, `CASHFREE_PG_ENV` (sandbox by default), settable under Platform > Provider keys. Migration `0053_cashfree_gateway.sql`. Unit-tested against mocked answers only: **not yet run against a Cashfree sandbox account**. The customer phone sent to Cashfree is a placeholder (9999999999) until the top-up form collects a real one. Separate from the Cashfree *Verification* keys used for KYC.

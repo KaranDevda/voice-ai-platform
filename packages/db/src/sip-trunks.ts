@@ -99,3 +99,18 @@ export async function commitNumberTrunk(db: Db, actor: AuthUser, numberId: strin
     await writeAudit(tx, { orgId: actor.orgId, actorUserId: actor.id, action: trunkId ? "sip_trunk.attach_number" : "sip_trunk.detach_number", entity: "phone_numbers", entityId: numberId, after: { trunkId } });
   });
 }
+
+// ------------------------------------------------------------------------------------------ scheduled monitoring (worker)
+export interface TrunkDue { id: string; orgId: string; orgName: string; name: string; providerTrunkSid: string }
+/** Trunks not checked in the last `staleMinutes` (never-checked first), across all organisations. For the worker only. */
+export async function trunksDue(db: Db, staleMinutes = 5, limit = 20): Promise<TrunkDue[]> {
+  const r = await db.execute<{ id: string; org_id: string; org_name: string; name: string; provider_trunk_sid: string }>(sql`select * from worker_trunks_due(${staleMinutes}, ${limit})`);
+  return r.rows.map((x) => ({ id: x.id, orgId: x.org_id, orgName: x.org_name, name: x.name, providerTrunkSid: x.provider_trunk_sid }));
+}
+/** Saves a scheduled check. `notify` says whether the admins should now be told: "bad" (turned degraded/down), "recovered" (back to ok) or "" (no news). */
+export async function saveTrunkHealthScheduled(db: Db, trunkId: string, health: { status: "ok" | "degraded" | "down"; checks: Array<{ name: string; status: string; detail: string }>; checkedAt: string }): Promise<{ notify: "" | "bad" | "recovered"; emails: string[] }> {
+  const r = await db.execute<{ notify: "" | "bad" | "recovered"; emails: string[] }>(sql`select * from worker_trunk_health_save(${trunkId}::uuid, ${health.status}, ${JSON.stringify(health.checks)}::jsonb, ${health.checkedAt}::timestamptz)`);
+  return r.rows[0] ?? { notify: "", emails: [] };
+}
+/** Call after the alert e-mail went out, so the same problem is not mailed again. */
+export async function trunkAlertDone(db: Db, trunkId: string, status: "ok" | "degraded" | "down") { await db.execute(sql`select worker_trunk_alert_done(${trunkId}::uuid, ${status})`); }

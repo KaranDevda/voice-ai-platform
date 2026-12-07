@@ -10,8 +10,8 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { rm } from "node:fs/promises";
 import { resolve, sep } from "node:path";
-import { campaignTick, createDb, crmClaim, crmDone, dialToken, openCredentials, heartbeat, lowBalanceDue, lowBalanceSent, refreshExchangeRatesIfStale, smsDone, smsRound, listExpiredRecordings, listExpiredTranscripts, listPendingAnalysis, loadCallForAnalysis, purgeRecording, purgeTranscript, recordAnalysisFailure, reportDial, saveAnalysis, startPlatformSecrets } from "@voiceai/db";
-import { createAskG1, createPlivo, S3Recordings, createWhatsApp, sendCrmWebhook, sendToCrm, type CrmProvider, sendEmail, smtpFromEnv, type LlmAdapter } from "@voiceai/providers";
+import { campaignTick, createDb, crmClaim, crmDone, dialToken, openCredentials, heartbeat, lowBalanceDue, lowBalanceSent, refreshExchangeRatesIfStale, saveTrunkHealthScheduled, trunkAlertDone, trunksDue, smsDone, smsRound, listExpiredRecordings, listExpiredTranscripts, listPendingAnalysis, loadCallForAnalysis, purgeRecording, purgeTranscript, recordAnalysisFailure, reportDial, saveAnalysis, startPlatformSecrets } from "@voiceai/db";
+import { createAskG1, createPlivo, createTwilio, S3Recordings, createWhatsApp, sendCrmWebhook, sendToCrm, type CrmProvider, sendEmail, smtpFromEnv, type LlmAdapter } from "@voiceai/providers";
 import { analyzeCall } from "./analyze";
 import { renderTemplate } from "@voiceai/shared";
 
@@ -185,17 +185,41 @@ async function runExchangeRates() {
   if (r) log(`exchange rates refreshed: ${r.updated.length} updated${r.skipped.length ? `, ${r.skipped.length} skipped (${r.skipped.map((x) => x.currency).join(", ")})` : ""}`);
 }
 
+/**
+ * Checks every Twilio SIP trunk on its own (at most every 5 minutes each), saves the verdict for the Numbers page, and e-mails the organisation's admins
+ * once when a trunk turns degraded or down and once when it is ok again. Without SMTP the checks still run and the alert waits until e-mail is set up.
+ */
+const twilio = env("TWILIO_ACCOUNT_SID") && env("TWILIO_AUTH_TOKEN")
+  ? createTwilio({ accountSid: env("TWILIO_ACCOUNT_SID")!, authToken: env("TWILIO_AUTH_TOKEN")!, baseUrl: env("TWILIO_API_BASE"), trunkingBaseUrl: env("TWILIO_TRUNKING_BASE"), pricingBaseUrl: env("TWILIO_PRICING_BASE") }) : null;
+async function runTrunkMonitor() {
+  if (!twilio) return;
+  for (const t of await trunksDue(db, 5, 20)) {
+    let health;
+    try { health = await twilio.trunkHealth(t.providerTrunkSid); } catch (e) { log(`trunk ${t.name} check failed: ${e instanceof Error ? e.message : e}`); continue; }
+    const r = await saveTrunkHealthScheduled(db, t.id, health);
+    if (!r.notify || !smtp) continue;
+    const bad = r.notify === "bad", link = `${(env("APP_URL") ?? "http://localhost:3000").replace(/\/$/, "")}/numbers`;
+    const lines = health.checks.map((c) => `- ${c.name}: ${c.status} (${c.detail})`).join("\n");
+    try {
+      for (const to of r.emails) await sendEmail(smtp, { to, subject: bad ? `SIP trunk "${t.name}" is ${health.status}` : `SIP trunk "${t.name}" is working again`, text: bad ? `Hello,\n\nThe SIP trunk "${t.name}" of ${t.orgName} is ${health.status}.\n\n${lines}\n\nDetails and a manual check: ${link}` : `Hello,\n\nThe SIP trunk "${t.name}" of ${t.orgName} is ok again.\n\nDetails: ${link}` });
+      await trunkAlertDone(db, t.id, health.status);
+      log(`trunk ${t.name}: ${health.status}, ${r.emails.length} admin(s) told`);
+    } catch (e) { log(`trunk alert e-mail for ${t.name} failed: ${e instanceof Error ? e.message : e}`); }
+  }
+}
+
 const PARALLEL = Math.max(1, Math.min(8, Number(env("WORKER_PARALLEL") ?? 3)));
 let stopping = false;
 for (const sig of ["SIGINT", "SIGTERM"] as const) process.on(sig, () => { stopping = true; });
 log(`post-call worker started (${askg1 ? "AskG1" : "no AskG1"}${local ? " + local backup" : ""}, ${PARALLEL} calls at a time)`);
-let lastPurge = 0, lastCampaignRound = 0, lastSmsRound = 0, lastCrmRound = 0, lastLowBalance = 0, lastFx = 0;
+let lastPurge = 0, lastCampaignRound = 0, lastSmsRound = 0, lastCrmRound = 0, lastLowBalance = 0, lastFx = 0, lastTrunks = 0;
 do {
   if (Date.now() - lastPurge > 3_600_000) { lastPurge = Date.now(); await purgeExpired().catch((e) => log(`retention run failed: ${e instanceof Error ? e.message : e}`)); }
   if (campaignKey && Date.now() - lastCampaignRound > 5000) { lastCampaignRound = Date.now(); await runCampaigns().then(() => heartbeat(db, "campaign runner", true), (e) => { log(`campaign round failed: ${e instanceof Error ? e.message : e}`); return heartbeat(db, "campaign runner", false, String(e instanceof Error ? e.message : e)); }).catch(() => {}); }
   if ((plivoSms || whatsapp) && Date.now() - lastSmsRound > 5000) { lastSmsRound = Date.now(); await runSms().then(() => heartbeat(db, "text sender", true), (e) => { log(`text round failed: ${e instanceof Error ? e.message : e}`); return heartbeat(db, "text sender", false, String(e instanceof Error ? e.message : e)); }).catch(() => {}); }
   if (Date.now() - lastCrmRound > 5000) { lastCrmRound = Date.now(); await runCrm().then(() => heartbeat(db, "CRM webhooks", true), (e) => { log(`webhook round failed: ${e instanceof Error ? e.message : e}`); return heartbeat(db, "CRM webhooks", false, String(e instanceof Error ? e.message : e)); }).catch(() => {}); }
   if (smtp && Date.now() - lastLowBalance > 600_000) { lastLowBalance = Date.now(); await runLowBalance().then(() => heartbeat(db, "low balance alerts", true), (e) => { log(`low balance round failed: ${e instanceof Error ? e.message : e}`); return heartbeat(db, "low balance alerts", false, String(e instanceof Error ? e.message : e)); }).catch(() => {}); }
+  if (twilio && Date.now() - lastTrunks > 60_000) { lastTrunks = Date.now(); await runTrunkMonitor().then(() => heartbeat(db, "SIP trunk monitor", true), (e) => { log(`trunk monitor round failed: ${e instanceof Error ? e.message : e}`); return heartbeat(db, "SIP trunk monitor", false, String(e instanceof Error ? e.message : e)); }).catch(() => {}); }
   if (Date.now() - lastFx > 900_000) { lastFx = Date.now(); await runExchangeRates().then(() => heartbeat(db, "exchange rates", true), (e) => { log(`exchange rate refresh failed: ${e instanceof Error ? e.message : e}`); return heartbeat(db, "exchange rates", false, String(e instanceof Error ? e.message : e)); }).catch(() => {}); }
   let pending: Awaited<ReturnType<typeof listPendingAnalysis>> = [];
   try { pending = await listPendingAnalysis(db, PARALLEL * 2); await heartbeat(db, "call analysis", true); } catch (e) { log(`could not read the queue: ${e instanceof Error ? e.message : e}`); await heartbeat(db, "call analysis", false, String(e instanceof Error ? e.message : e)).catch(() => {}); }

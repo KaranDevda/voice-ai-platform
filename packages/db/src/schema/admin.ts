@@ -102,6 +102,8 @@ export const sipTrunks = pgTable(
     lastHealthStatus: text("last_health_status", { enum: ["ok", "degraded", "down"] }),
     lastHealthJson: jsonb("last_health_json").$type<{ checks: Array<{ name: string; status: string; detail: string }> }>(),
     lastCheckedAt: tstz("last_checked_at"),
+    /** The bad status (degraded/down) the admins were already e-mailed about; null when nothing is outstanding. */
+    alertedStatus: text("alerted_status"),
     createdBy: uuid("created_by"),
     createdAt: createdAt(),
   },
