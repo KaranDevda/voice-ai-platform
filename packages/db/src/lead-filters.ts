@@ -1,6 +1,6 @@
 import { and, eq, ilike, or, sql, type SQL } from "drizzle-orm";
 import type { AuthUser } from "@voiceai/auth";
-import { HEATS, LEAD_CONSENT_STATUSES, LEAD_STATUSES, heatRange, type Heat } from "@voiceai/shared";
+import { CALL_STATUSES, HEATS, LEAD_CONSENT_STATUSES, LEAD_STATUSES, heatRange, type Heat } from "@voiceai/shared";
 import { scopeCondition } from "./scoped";
 import { callLogs, leads, smsMessages } from "./schema";
 
@@ -17,6 +17,10 @@ export interface LeadFilters {
   field?: string;
   /** Contact history: called, texted, or never (no calls and no texts yet). */
   history?: string;
+  /** Outcome of the lead's most recent call: connected, missed, rejected or failed. */
+  call?: string;
+  /** Word or phrase (case-insensitive) in any text or WhatsApp message the lead sent us. */
+  msg?: string;
 }
 
 export function leadFilterConditions(user: AuthUser, permission: "leads.read" | "leads.export", filters: LeadFilters = {}): SQL[] {
@@ -57,5 +61,14 @@ export function leadFilterConditions(user: AuthUser, permission: "leads.read" | 
   if (filters.history === "called") conditions.push(calledBefore);
   else if (filters.history === "texted") conditions.push(textedBefore);
   else if (filters.history === "never") conditions.push(sql`not ${calledBefore} and not ${textedBefore}`);
+  const callOutcome = (CALL_STATUSES as readonly string[]).includes(filters.call ?? "") ? filters.call : undefined;
+  if (callOutcome) {
+    conditions.push(sql`(select cl.status from ${callLogs} cl where cl.lead_id = ${leads.id} order by cl.started_at desc limit 1) = ${callOutcome}`);
+  }
+  const msg = filters.msg?.trim().slice(0, 100);
+  if (msg) {
+    const like = `%${msg.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    conditions.push(sql`exists (select 1 from ${smsMessages} where ${smsMessages.leadId} = ${leads.id} and ${smsMessages.direction} = 'inbound' and ${smsMessages.body} ilike ${like})`);
+  }
   return conditions;
 }

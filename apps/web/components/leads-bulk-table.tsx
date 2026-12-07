@@ -23,7 +23,7 @@ interface LeadsBulkTableProps {
   exportFilters: Record<string, string | undefined>;
   rows: LeadRow[];
   total: number; page: number; hasMore: boolean;
-  q?: string; status?: string; heat?: string; sort?: string; tag?: string; consent?: string; dnd?: string; field?: string; history?: string;
+  q?: string; status?: string; heat?: string; sort?: string; tag?: string; consent?: string; dnd?: string; field?: string; history?: string; call?: string; msg?: string;
 }
 
 function heatOf(score: number | null) {
@@ -33,7 +33,7 @@ function heatOf(score: number | null) {
   return "cold";
 }
 
-export function LeadsBulkTable({ canExport, exportFilters, rows, total, page, hasMore, q, status, heat, sort, tag, consent, dnd, field, history }: LeadsBulkTableProps) {
+export function LeadsBulkTable({ canExport, exportFilters, rows, total, page, hasMore, q, status, heat, sort, tag, consent, dnd, field, history, call, msg }: LeadsBulkTableProps) {
   const lang = useLang();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkBusy, setBulkBusy] = useState(false);
@@ -107,12 +107,13 @@ export function LeadsBulkTable({ canExport, exportFilters, rows, total, page, ha
         )}
       </div>
       <Card>
-        <FilterBar action="/leads" q={q} textFilters={[{ name: "tag", value: tag, label: "Filter by exact tag", placeholder: "Tag (exact)" }, { name: "field", value: field, label: "Filter by custom field", placeholder: "Field or field=value" }]} selects={[
+        <FilterBar action="/leads" q={q} textFilters={[{ name: "tag", value: tag, label: "Filter by exact tag", placeholder: "Tag (exact)" }, { name: "field", value: field, label: "Filter by custom field", placeholder: "Field or field=value" }, { name: "msg", value: msg, label: "Filter by what the lead texted", placeholder: "Replied with word" }]} selects={[
           { name: "status", value: status, label: "All statuses", options: LEAD_STATUSES.map((s) => [s, titleCase(s)]) },
           { name: "heat", value: heat, label: "Any score", options: [["hot", "Hot leads"], ["warm", "Warm leads"], ["cold", "Cold leads"]] },
           { name: "consent", value: consent, label: "Any consent", options: LEAD_CONSENT_STATUSES.map((s) => [s, titleCase(s)]) },
           { name: "dnd", value: dnd, label: "Any DND setting", options: [["true", "DND on"], ["false", "DND off"]] },
           { name: "history", value: history, label: "Any history", options: [["called", "Has been called"], ["texted", "Has been texted"], ["never", "Never contacted"]] },
+          { name: "call", value: call, label: "Last call outcome", options: [["connected", "Last call answered"], ["missed", "Last call missed"], ["rejected", "Last call rejected"], ["failed", "Last call failed"]] },
           { name: "sort", value: sort, label: "Newest first", options: [["score", "Highest score first"]] },
         ]} />
         <p className="px-5 py-3 text-sm text-muted-foreground" role="status">
@@ -148,7 +149,7 @@ export function LeadsBulkTable({ canExport, exportFilters, rows, total, page, ha
             </tbody>
           </Table>
         )}
-        <Pager basePath="/leads" params={{ q, status, heat, sort, tag, consent, dnd, field, history }} page={page} hasMore={hasMore} />
+        <Pager basePath="/leads" params={{ q, status, heat, sort, tag, consent, dnd, field, history, call, msg }} page={page} hasMore={hasMore} />
       </Card>
     </>
   );

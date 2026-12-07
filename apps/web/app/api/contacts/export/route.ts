@@ -18,6 +18,8 @@ export async function GET(req: Request) {
       dnd: params.get("dnd") ?? undefined,
       field: params.get("field") ?? undefined,
       history: params.get("history") ?? undefined,
+      call: params.get("call") ?? undefined,
+      msg: params.get("msg") ?? undefined,
     };
     return new Response(streamContactsCsv(getDb(), user, filters), { headers: {
       "content-type": "text/csv; charset=utf-8",
