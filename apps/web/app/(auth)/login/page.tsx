@@ -25,6 +25,7 @@ export default function LoginPage() {
     if (res.ok) return void (window.location.href = "/");
     if (data.error === "mfa_required") return void setNeedTotp(true);
     if (data.error === "mfa_enrollment_required") return void (window.location.href = "/mfa-setup");
+    if (res.status >= 500) return void setError("Server error. Please try again in a moment.");
     setError("Invalid email, password or code.");
   }
 
