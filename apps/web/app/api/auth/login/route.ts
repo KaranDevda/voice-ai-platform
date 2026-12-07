@@ -1,8 +1,9 @@
 import { cookies } from "next/headers";
 import { z } from "zod";
-import { login } from "@voiceai/db";
+import { getUserLanguage, login } from "@voiceai/db";
 import { assertSameOrigin, clientMeta, encryptionKey, getDb } from "@/lib/server";
 import { json, startSession } from "@/lib/auth-routes";
+import { LANG_COOKIE } from "@/lib/i18n";
 import { cookieOptions, ENROLL_COOKIE, ENROLL_TTL_S, signToken } from "@/lib/session";
 
 const body = z.object({ email: z.string().email(), password: z.string().min(1), totp: z.string().optional() });
@@ -17,6 +18,9 @@ export async function POST(req: Request) {
 
   if (result.ok) {
     await startSession(jar, { sub: result.user.id, org: result.user.orgId });
+    // Bring back the language this person chose on another browser or device (the cookie is just its cache).
+    const lang = await getUserLanguage(getDb(), result.user.orgId, result.user.id).catch(() => null);
+    if (lang) jar.set(LANG_COOKIE, lang, { path: "/", maxAge: 31536000, sameSite: "lax" });
     return json({ ok: true });
   }
   if (result.reason === "mfa_required") return json({ error: "mfa_required" }, 401);

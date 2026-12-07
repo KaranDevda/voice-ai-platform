@@ -2,8 +2,9 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb } from "./client";
 import { reversePayment } from "./billing";
+import { getUserLanguage, isLanguageCode, setUserLanguage } from "./login";
 import { saveTrunkHealthScheduled, trunkAlertDone, trunksDue } from "./sip-trunks";
-import { creditLedger, organizations, payments, sipTrunks } from "./schema";
+import { creditLedger, organizations, payments, sipTrunks, users } from "./schema";
 import { eq, sql } from "drizzle-orm";
 
 const ownerUrl = process.env.TEST_DATABASE_URL;
@@ -46,5 +47,15 @@ describe.skipIf(!ownerUrl || !appUrl)("refunds from other gateways and scheduled
     expect((await saveTrunkHealthScheduled(app.db, trunkId, { status: "ok", checks: [], checkedAt: now() })).notify).toBe("recovered");
     await trunkAlertDone(app.db, trunkId, "ok");
     expect((await saveTrunkHealthScheduled(app.db, trunkId, { status: "ok", checks: [], checkedAt: now() })).notify).toBe("");
+  });
+
+  it("a person's chosen language is saved on the account and read back; bad codes are refused", async () => {
+    const [u] = await owner.db.insert(users).values({ orgId, email: `lang-${tag}@example.test`, passwordHash: "x" }).returning();
+    expect(await getUserLanguage(app.db, orgId, u!.id)).toBeNull();
+    await setUserLanguage(app.db, orgId, u!.id, "hi");
+    expect(await getUserLanguage(app.db, orgId, u!.id)).toBe("hi");
+    await expect(setUserLanguage(app.db, orgId, u!.id, "x; drop table users")).rejects.toThrow();
+    expect(isLanguageCode("pt-BR")).toBe(true);
+    expect(isLanguageCode("")).toBe(false);
   });
 });

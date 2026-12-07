@@ -62,6 +62,8 @@ export const users = pgTable(
     failedLoginCount: integer("failed_login_count").notNull().default(0),
     lockedUntil: tstz("locked_until"),
     lastLoginAt: tstz("last_login_at"),
+    /** The interface language this person chose (a code such as "hi"); null = never chose. */
+    language: text("language"),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("users_email_uq").on(t.email), index("users_org_team_idx").on(t.orgId, t.teamId), orgIsolationPolicy()],

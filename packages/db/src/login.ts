@@ -171,3 +171,15 @@ export async function getUserEmail(db: Db, orgId: string, userId: string): Promi
   const [u] = await withOrg(db, orgId, (tx) => tx.select({ email: users.email }).from(users).where(eq(users.id, userId)));
   return u?.email ?? null;
 }
+
+/** A language code as the interface knows it: letters and dashes, e.g. "hi" or "pt-BR". Anything else is refused. */
+export const isLanguageCode = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})?$/.test(v);
+/** The language this person last chose, or null. */
+export async function getUserLanguage(db: Db, orgId: string, userId: string): Promise<string | null> {
+  return withOrg(db, orgId, async (tx) => (await tx.select({ l: users.language }).from(users).where(eq(users.id, userId)))[0]?.l ?? null);
+}
+/** Remembers the language a person chose, so it follows them to another browser or device. */
+export async function setUserLanguage(db: Db, orgId: string, userId: string, language: string): Promise<void> {
+  if (!isLanguageCode(language)) throw new Error("invalid language");
+  await withOrg(db, orgId, (tx) => tx.update(users).set({ language }).where(eq(users.id, userId)));
+}
