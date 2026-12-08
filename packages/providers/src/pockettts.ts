@@ -7,6 +7,7 @@ import { promisify } from "node:util";
 import { ProviderError, type AudioFormat, type MulawFrame, type SpeechResult, type SpeechSynthesizer, type TtsAdapter } from "./types";
 import type { CloneSample } from "./elevenlabs";
 import { hinglishToDevanagari } from "./hinglish";
+import { cleanReference } from "./reference-clip";
 
 const run = promisify(execFile);
 
@@ -364,7 +365,8 @@ export function createPocketTts(config: PocketTtsConfig): TtsAdapter & SpeechSyn
     try {
       for (const language of wanted) {
         // Each language is made from a recording of that language when there is one, otherwise from the English recording.
-        const data = recordings[language] ?? recordings.en!;
+        // The voice file is made from the cleanest 5-10 s of speech, not the whole raw recording (silence, breaths and room noise made the voice smeared).
+        const data = cleanReference(recordings[language] ?? recordings.en!);
         const wav = join(dir, `sample-${language}.wav`);
         await writeFile(wav, data, { mode: 0o600 });
         const out = join(dir, `${language}.safetensors`);

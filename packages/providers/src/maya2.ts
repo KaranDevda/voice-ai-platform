@@ -1,6 +1,10 @@
 import { readFile, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { hinglishToDevanagari } from "./hinglish";
+import { cleanReference } from "./reference-clip";
+
+export { cleanReference };
 import type { SpeechResult } from "./types";
 
 export interface Maya2Config {
@@ -51,6 +55,7 @@ export function trimWav(wav: Uint8Array, maxSeconds = 10): Uint8Array {
   return wav;
 }
 
+
 /**
  * Client for the Maya 2 Native server. A person's saved recording is registered once (speaker-embedding mode, because the app keeps
  * the recording but not a word-for-word transcript of it), then speech is requested with that voice id.
@@ -80,11 +85,13 @@ export function createMaya2(config: Maya2Config) {
   if (!config.fetch) keepWarm(base, headers, doFetch); // not in tests, which pass their own fetch
   const known = new Set<string>();
   /** Maya voice ids allow letters, digits, _ . - only. */
-  const id = (voiceId: string) => `c_${voiceId.replace(/[^A-Za-z0-9_.-]/g, "_")}`.slice(0, 64);
+  // ".v2" = voices registered from a cleaned reference; a voice the server kept from the old raw reference is never reused.
+  const id = (voiceId: string) => `c_${voiceId.replace(/[^A-Za-z0-9_.-]/g, "_")}`.slice(0, 58) + ".v2";
 
-  /** The words in the (trimmed) reference clip: a saved <id>.ref.txt next to the recording, else Whisper, saved for next time. */
+  /** The words in the cleaned reference clip: a saved <id>.ref.<clip hash>.txt next to the recording, else Whisper, saved for next time. */
   async function referenceText(voiceId: string, wav: Uint8Array): Promise<{ text: string; lang: "hi" | "en" } | null> {
-    const side = config.voicesDir ? join(config.voicesDir, `${voiceId}.ref.txt`) : null;
+    // The saved words are tied to this exact clip (hash in the name); an old <id>.ref.txt written for some other stretch is ignored.
+    const side = config.voicesDir ? join(config.voicesDir, `${voiceId}.ref.${createHash("sha1").update(wav).digest("hex").slice(0, 8)}.txt`) : null;
     const lang = (t: string) => (/[ऀ-ॿ]/.test(t) ? "hi" : "en") as "hi" | "en";
     if (side) { const t = (await readFile(side, "utf8").catch(() => "")).trim(); if (t) return { text: t, lang: lang(t) }; }
     const whisper = config.whisperUrl ?? process.env.WHISPER_URL;
@@ -113,7 +120,7 @@ export function createMaya2(config: Maya2Config) {
     }
     const full = (await config.loadRecording?.(voiceId).catch(() => null)) ?? (config.voicesDir ? await readFile(join(config.voicesDir, `${voiceId}.ref.wav`)).catch(() => null) : null);
     if (!full) throw new Error("this voice has no saved recording; record it again to use it with Maya 2");
-    const wav = trimWav(full);
+    const wav = cleanReference(full);
     const ref = await referenceText(voiceId, wav);
     // Full cloning (audio + what it says + its language) copies the voice far better than the speaker-embedding mode used when no transcript exists.
     const body = ref ? { voice_id: vid, ref_audio_b64: toBase64(wav), ref_text: ref.text, lang: ref.lang, mode: "icl_spk", replace: true }

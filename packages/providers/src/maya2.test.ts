@@ -30,12 +30,12 @@ describe("maya2", () => {
     expect(calls.filter((c) => c.method === "POST" && c.url === "/v1/voices")).toHaveLength(1);
     const speech = calls.filter((c) => c.url === "/v1/audio/speech");
     expect(speech).toHaveLength(2);
-    expect((speech[0]!.body as { voice: string; response_format: string }).voice).toBe("c_abc-123");
+    expect((speech[0]!.body as { voice: string; response_format: string }).voice).toBe("c_abc-123.v2");
     expect((speech[0]!.body as { response_format: string }).response_format).toBe("wav");
   });
 
   it("does not upload again when the server already has the voice", async () => {
-    const { calls, fetchMock } = fakeServer(["c_abc-123"]);
+    const { calls, fetchMock } = fakeServer(["c_abc-123.v2"]);
     const maya = createMaya2({ baseUrl: "http://gpu:8080", fetch: fetchMock, loadRecording: async () => recording });
     await maya.wav("Hi", "abc-123");
     expect(calls.some((c) => c.method === "POST" && c.url === "/v1/voices")).toBe(false);
@@ -48,7 +48,7 @@ describe("maya2", () => {
   });
 
   it("streams only whole 16-bit samples", async () => {
-    const { fetchMock } = fakeServer(["c_abc"]);
+    const { fetchMock } = fakeServer(["c_abc.v2"]);
     const maya = createMaya2({ baseUrl: "http://gpu:8080", fetch: fetchMock });
     const parts: Uint8Array[] = [];
     for await (const c of maya.pcm("Hi", "abc")) parts.push(c);
@@ -72,4 +72,30 @@ d2("trimWav", () => {
     e2(new DataView(out.buffer).getUint32(40, true)).toBe(10 * 16000 * 2);
   });
   i2("leaves a short recording alone", () => { const w = make(5); e2(trimWav(w)).toBe(w); });
+});
+
+import { cleanReference } from "./maya2";
+d2("cleanReference", () => {
+  const rate = 24000;
+  /** 1 s of hiss, then 3 sentences of a steady tone with pauses, the first sentence noisy and clipped. */
+  const build = () => {
+    const pcm: number[] = [];
+    const tone = (sec: number, amp: number, noise: number, clip = false) => { for (let i = 0; i < sec * rate; i++) { let v = amp * Math.sin((2 * Math.PI * 180 * i) / rate) * (0.6 + 0.4 * Math.sin(i / 900)) + (Math.random() - 0.5) * noise; if (clip) v = Math.max(-1, Math.min(1, v * 6)); pcm.push(Math.round(v * 32767)); } };
+    const hush = (sec: number) => { for (let i = 0; i < sec * rate; i++) pcm.push(Math.round((Math.random() - 0.5) * 0.004 * 32767)); };
+    hush(1); tone(6, 0.3, 0.25, true); hush(0.5); tone(7, 0.35, 0.003); hush(0.5); tone(6, 0.3, 0.003); hush(0.5);
+    const b = new Uint8Array(44 + pcm.length * 2), dv = new DataView(b.buffer);
+    b.set([82, 73, 70, 70], 0); dv.setUint32(4, 36 + pcm.length * 2, true); b.set([87, 65, 86, 69, 102, 109, 116, 32], 8);
+    dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true); dv.setUint32(24, rate, true);
+    dv.setUint32(28, rate * 2, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true); b.set([100, 97, 116, 97], 36); dv.setUint32(40, pcm.length * 2, true);
+    pcm.forEach((v, i) => dv.setInt16(44 + i * 2, v, true));
+    return b;
+  };
+  i2("skips the noisy clipped opening and returns a clean 5-10 s clip at a fixed level", () => {
+    const out = cleanReference(build()), dv = new DataView(out.buffer);
+    const n = dv.getUint32(40, true) / 2;
+    e2(n / rate).toBeGreaterThanOrEqual(5); e2(n / rate).toBeLessThanOrEqual(10);
+    let peak = 0, clipped = 0; for (let i = 0; i < n; i++) { const v = Math.abs(dv.getInt16(44 + i * 2, true)); peak = Math.max(peak, v); if (v > 32000) clipped++; }
+    e2(peak / 32767).toBeGreaterThan(0.6); e2(peak / 32767).toBeLessThan(0.75); e2(clipped).toBe(0);
+  });
+  i2("returns anything that is not 16-bit mono WAV unchanged", () => { const junk = new Uint8Array([1, 2, 3, 4]); e2(cleanReference(junk)).toBe(junk); });
 });
