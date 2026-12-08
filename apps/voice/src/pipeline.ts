@@ -133,6 +133,7 @@ export class Conversation {
   private turn = 0;
   private active: ActiveTurn | null = null;
   private closed = false;
+  private goodbyes = 0;
   private readonly now: () => number;
   /** When the audio sent so far finishes playing at the other end. We send far faster than real time. */
   private playbackEndsAt = 0;
@@ -404,7 +405,7 @@ export class Conversation {
         const previousUser = this.history.filter((m) => m.role === "user").at(-2)?.content;
         let fixed = replyToGreeting(userText, this.o.language, previousUser) ?? replyToIdentityQuestion(userText, this.o.language);
         // "Thank you / धन्यवाद / take care": one short goodbye, said the same way every time instead of another model reply.
-        if (!fixed && isClosing(userText)) fixed = goodbyeFor(userText, this.o.language, previousUser);
+        if (!fixed && isClosing(userText)) { fixed = goodbyeFor(userText, this.o.language, previousUser, this.goodbyes > 0); this.goodbyes++; }
         // Booking a callback or demo: the name, the day and the time, one question at a time, then one confirmation.
         if (!fixed && this.o.booking) fixed = this.o.booking.handle(completed ?? userText) ?? null;
         if (!fixed && !completed) fixed = replyToOrphanedPlanFragment(userText, this.o.language);
@@ -501,7 +502,7 @@ export class Conversation {
         // system prompt: that keeps the long system prompt and the earlier conversation identical from turn to turn, and
         // the model only has to read the new part.
         const extra = [this.o.ground ? knowledgeBlock(passages) : "", note.trim()].filter(Boolean).join("\n");
-        const recent = this.history.slice(-(this.o.maxHistory ?? 20));
+        const recent = this.history.slice(-(this.o.maxHistory ?? 12));
         const last = recent.at(-1);
         if (last && last.role === "user" && extra) this.sent.set(last, `${last.content}\n[note: ${extra}]`);
         // Earlier turns go out exactly as they did the first time, notes included, so the model's saved copy of the conversation still matches.

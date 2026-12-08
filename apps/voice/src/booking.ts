@@ -467,8 +467,10 @@ const CLOSING_HI = /^(?:(?:ठीक है|अच्छा|ओके|बढ़�
 export const isClosing = (text: string) => { const t = text.trim(); return !!t && (CLOSING_EN.test(t) || CLOSING_LATIN.test(t) || CLOSING_HI.test(t)); };
 
 /** One short goodbye in the caller's language (never repeated filler lines). */
-export function goodbyeFor(text: string, session: CallLanguage, previous?: string): string {
+export function goodbyeFor(text: string, session: CallLanguage, previous?: string, repeat = false): string {
   const l: ReplyLanguage = session === "en" ? "en" : session === "hi" ? "hi" : (detectCallerLanguage(text) ?? (previous ? detectCallerLanguage(previous) : undefined) ?? "en");
+  // The caller keeps saying thanks after the goodbye was already said: a short reply, not the same sentence again.
+  if (repeat) return l === "en" ? "You're welcome!" : "जी, धन्यवाद!";
   if (l === "en") return "You're welcome! Our team will call you soon to take this forward. Have a great day.";
   if (l === "hi") return "धन्यवाद! हमारी team जल्दी ही आपको call करेगी। आपका दिन शुभ हो।";
   return "Thank you! हमारी team जल्दी ही आपको call करेगी। आपका दिन अच्छा रहे।";
