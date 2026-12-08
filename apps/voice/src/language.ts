@@ -47,7 +47,7 @@ export function languageNote(current: string, previous?: string, session: "en" |
  * keeps a saved copy of), so it costs nothing per turn. A mixed English-and-Hindi call has none: the caller's own words decide.
  */
 export function sessionLanguageRule(session: "en" | "hi" | "en-hi"): string {
-  if (session === "en") return "\n\nThis call is in English. Every reply must be in English only: no Hindi words and no Devanagari, even if the caller uses a Hindi word such as 'namaste' or 'haan'. Answer such a caller in plain English. If the caller asks you to speak Hindi, say in English that this call is in English and offer to help in English.";
+  if (session === "en") return "\n\nThis call is in English. Every reply must be in English only: no Hindi words and no Devanagari, even if the caller uses a Hindi word such as 'namaste' or 'haan'. Answer such a caller in plain English. If the caller asks you to speak Hindi, say once, in English: 'This call is set to English. To talk in Hindi, choose Hindi on the page and start a new call.' Never say the call is in English and you can help in English.";
   if (session === "hi") return "\n\nThis call is in Hindi. Every reply must be in Hindi only, written in Devanagari, even if the caller uses an English word. Only product names such as Business plan may stay in English letters.";
   return "";
 }

@@ -24,7 +24,7 @@ export function checkTrunkName(v: unknown): string {
   return s;
 }
 
-const cols = { id: sipTrunks.id, name: sipTrunks.name, providerTrunkSid: sipTrunks.providerTrunkSid, terminationDomain: sipTrunks.terminationDomain, originationUrls: sipTrunks.originationUrls, lastHealthStatus: sipTrunks.lastHealthStatus, lastHealthJson: sipTrunks.lastHealthJson, lastCheckedAt: sipTrunks.lastCheckedAt, createdAt: sipTrunks.createdAt };
+const cols = { id: sipTrunks.id, carrier: sipTrunks.carrier, name: sipTrunks.name, providerTrunkSid: sipTrunks.providerTrunkSid, terminationDomain: sipTrunks.terminationDomain, originationUrls: sipTrunks.originationUrls, lastHealthStatus: sipTrunks.lastHealthStatus, lastHealthJson: sipTrunks.lastHealthJson, lastCheckedAt: sipTrunks.lastCheckedAt, createdAt: sipTrunks.createdAt };
 
 export async function listMyTrunks(db: Db, actor: AuthUser) {
   assertAuthorized(actor, "org_settings.read");
@@ -34,6 +34,11 @@ export async function listMyTrunks(db: Db, actor: AuthUser) {
   }));
 }
 
+/** Records a SIP address to monitor (no carrier account behind it). */
+export async function recordSipMonitor(db: Db, actor: AuthUser, input: { name: string; sipUrl: string }) {
+  return recordTrunk(db, actor, { name: input.name, providerTrunkSid: `monitor:${crypto.randomUUID()}`, terminationDomain: null, originationUrls: [input.sipUrl], carrier: "generic" });
+}
+
 /** How many trunks the organisation has (for the limit, checked before anything is created at the carrier). */
 export async function assertTrunkRoom(db: Db, actor: AuthUser) {
   assertAuthorized(actor, "org_settings.write");
@@ -41,10 +46,10 @@ export async function assertTrunkRoom(db: Db, actor: AuthUser) {
   if ((n[0]?.n ?? 0) >= MAX_TRUNKS_PER_ORG) throw new AdminError(`you can have up to ${MAX_TRUNKS_PER_ORG} SIP trunks`);
 }
 
-export async function recordTrunk(db: Db, actor: AuthUser, input: { name: string; providerTrunkSid: string; terminationDomain: string | null; originationUrls: string[] }) {
+export async function recordTrunk(db: Db, actor: AuthUser, input: { name: string; providerTrunkSid: string; terminationDomain: string | null; originationUrls: string[]; carrier?: "twilio" | "generic" }) {
   assertAuthorized(actor, "org_settings.write");
   return withOrg(db, actor.orgId, async (tx) => {
-    const [row] = await tx.insert(sipTrunks).values({ orgId: actor.orgId, name: input.name, providerTrunkSid: input.providerTrunkSid, terminationDomain: input.terminationDomain, originationUrls: input.originationUrls, createdBy: actor.id }).returning(cols);
+    const [row] = await tx.insert(sipTrunks).values({ orgId: actor.orgId, carrier: input.carrier ?? "twilio", name: input.name, providerTrunkSid: input.providerTrunkSid, terminationDomain: input.terminationDomain, originationUrls: input.originationUrls, createdBy: actor.id }).returning(cols);
     await writeAudit(tx, { orgId: actor.orgId, actorUserId: actor.id, action: "sip_trunk.create", entity: "sip_trunks", entityId: row!.id, after: { name: input.name, sid: input.providerTrunkSid, originationUrls: input.originationUrls } });
     return row!;
   });
@@ -101,11 +106,11 @@ export async function commitNumberTrunk(db: Db, actor: AuthUser, numberId: strin
 }
 
 // ------------------------------------------------------------------------------------------ scheduled monitoring (worker)
-export interface TrunkDue { id: string; orgId: string; orgName: string; name: string; providerTrunkSid: string }
-/** Trunks not checked in the last `staleMinutes` (never-checked first), across all organisations. For the worker only. */
-export async function trunksDue(db: Db, staleMinutes = 5, limit = 20): Promise<TrunkDue[]> {
-  const r = await db.execute<{ id: string; org_id: string; org_name: string; name: string; provider_trunk_sid: string }>(sql`select * from worker_trunks_due(${staleMinutes}, ${limit})`);
-  return r.rows.map((x) => ({ id: x.id, orgId: x.org_id, orgName: x.org_name, name: x.name, providerTrunkSid: x.provider_trunk_sid }));
+export interface TrunkDue { id: string; orgId: string; orgName: string; name: string; providerTrunkSid: string; carrier: "twilio" | "generic"; originationUrls: string[] }
+/** Trunks and SIP address monitors not checked in the last `staleMinutes` (never-checked first), across all organisations. Twilio trunks only when `twilio` is true. For the worker only. */
+export async function trunksDue(db: Db, staleMinutes = 5, limit = 20, twilio = true): Promise<TrunkDue[]> {
+  const r = await db.execute<{ id: string; org_id: string; org_name: string; name: string; provider_trunk_sid: string; carrier: "twilio" | "generic"; origination_urls: string[] }>(sql`select * from worker_trunks_due(${staleMinutes}, ${limit}, ${twilio})`);
+  return r.rows.map((x) => ({ id: x.id, orgId: x.org_id, orgName: x.org_name, name: x.name, providerTrunkSid: x.provider_trunk_sid, carrier: x.carrier, originationUrls: x.origination_urls }));
 }
 /** Saves a scheduled check. `notify` says whether the admins should now be told: "bad" (turned degraded/down), "recovered" (back to ok) or "" (no news). */
 export async function saveTrunkHealthScheduled(db: Db, trunkId: string, health: { status: "ok" | "degraded" | "down"; checks: Array<{ name: string; status: string; detail: string }>; checkedAt: string }): Promise<{ notify: "" | "bad" | "recovered"; emails: string[] }> {

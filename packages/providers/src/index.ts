@@ -22,3 +22,4 @@ export * from "./twilio";
 export * from "./kyc-verify";
 export * from "./crm-native";
 export * from "./whatsapp";
+export * from "./sip-monitor";

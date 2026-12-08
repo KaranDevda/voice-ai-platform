@@ -35,6 +35,8 @@ const FLOWS: Flow[] = [
     lines: ["नमस्ते।", "बिज़नेस प्लान की कीमत क्या है?", "और स्टार्टर प्लान में क्या मिलता है?", "मुझे एक कॉल शेड्यूल करनी है।", "मेरा नाम करन है।", "मंगलवार, चौबीस नवंबर।", "दोपहर एक बजे।", "धन्यवाद।"] },
   { language: "en-hi", name: "Hinglish", voice: arg("voice-hinglish", arg("voice", "pocket:alba")), speaker: "hm_omega", ifTimePassed: "Shaam 4 baje.",
     lines: ["Hello, kaise ho aap?", "Business plan ka price kya hai?", "Aur Starter plan mein kya milta hai?", "Mujhe ek call schedule karni hai.", "Mera naam Karan hai.", "Tuesday, 24 November.", "Dopahar 1 baje.", "Thank you, bye."] },
+  { language: "en", name: "Demo", voice: arg("voice-en", arg("voice", "pocket:alba")), speaker: "am_michael", ifTimePassed: "4 PM.",
+    lines: ["Hi. Good evening. How are you?", "Just came across your service through an advertising company. Just wanted to know what you do for us.", "I wanted to know about your service more on my CRM platform.", "What plans do you offer?", "I want more on the business plan.", "I would like to know more about this. Do not repeat what you already told me.", "Would you please repeat the agents call log outcomes?", "Which app do I have to install on my phone?", "Could you please answer me in Hindi right now?", "Okay, thanks. This helps me a lot. I will have a quick review and get back to you.", "Bye bye."] },
 ];
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

@@ -22,6 +22,13 @@ interface Timing {
 const SOURCE_LABEL: Record<string, string> = { model: "AI model", saved_answer: "Saved answer", scripted: "Fixed line" };
 const ms = (v: number | undefined) => (v === undefined ? "–" : v >= 1000 ? `${(v / 1000).toFixed(2)} s` : `${v} ms`);
 
+/** ElevenLabs premade voices: no cloning needed, speak English and Hindi, first audio in about 0.3 s. `:male` tells the Hindi fallback which gender to use. */
+const ELEVEN_VOICES = [
+  { ref: "el:EXAVITQu4vr4xnSDxMaL", name: "Sarah · female · warm, confident" },
+  { ref: "el:Xb7hH8MSUJpSbSDYk0k2", name: "Alice · female · clear, professional" },
+  { ref: "el:JBFqnCBsd6RMkjVDRZzb:male", name: "George · male · warm" },
+  { ref: "el:CwhRBWXzGAHq8TQ4Fs17:male", name: "Roger · male · casual" },
+];
 /** Free built-in voices from the self-hosted engine; cloned staff voices come from the database. */
 const BUILT_IN = ["alba", "anna", "azelma", "cosette", "eponine", "eve", "fantine", "jane", "mary", "vera", "marius", "javert", "jean", "charles", "george", "paul", "michael"];
 const LOUD = 0.02; // microphone level that counts as speech, for the "you stopped talking" mark
@@ -34,7 +41,7 @@ export function LiveVoice({ voices, lead, initialVoice }: { voices: VoiceChoice[
   const [notice, setNotice] = useState("");
   const [voice, setVoice] = useState(voices.find((v) => v.ref === initialVoice)?.ref ?? voices.find((v) => v.group === "cloned")?.ref ?? "pocket:alba");
   const [language, setLanguage] = useState<"en" | "hi" | "en-hi">("en-hi");
-  const [speed, setSpeed] = useState(1.15); // voice speed (1 = as made); changes are heard from the next sentence, even mid-call
+  const [speed, setSpeed] = useState(1); // voice speed (1 = as made, no time-stretch, so the voice stays clean; above 1 the audio is stretched after it is made and can sound smeared); changes are heard from the next sentence, even mid-call
   const [pitch, setPitch] = useState(0);     // semitones
   const [listen, setListen] = useState<"close" | "anyone" | "push">("close");
   const [talking, setTalking] = useState(false); // hold-to-talk button or Space is down
@@ -330,6 +337,7 @@ export function LiveVoice({ voices, lead, initialVoice }: { voices: VoiceChoice[
             <Field label="Voice">
               <Select value={voice} onChange={(e) => setVoice(e.target.value)} disabled={live} aria-label="Voice">
                 {cloned.length > 0 && <optgroup label="Cloned staff voices">{cloned.map((v) => <option key={v.ref} value={v.ref}>{v.name} · {v.gender}</option>)}</optgroup>}
+                <optgroup label="Fast cloud voices (ElevenLabs: English + Hindi)">{ELEVEN_VOICES.map((v) => <option key={v.ref} value={v.ref}>{v.name}</option>)}</optgroup>
                 <optgroup label="Free built-in voices (self-hosted)">{BUILT_IN.map((n) => <option key={n} value={`pocket:${n}`}>{n.charAt(0).toUpperCase() + n.slice(1)}</option>)}</optgroup>
                 <optgroup label="Stock voices (Deepgram)">{stock.map((v) => <option key={v.ref} value={v.ref}>{v.name} · {v.gender}</option>)}</optgroup>
               </Select>

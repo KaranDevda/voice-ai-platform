@@ -55,10 +55,29 @@ export function trimWav(wav: Uint8Array, maxSeconds = 10): Uint8Array {
  * Client for the Maya 2 Native server. A person's saved recording is registered once (speaker-embedding mode, because the app keeps
  * the recording but not a word-for-word transcript of it), then speech is requested with that voice id.
  */
+/**
+ * A new connection through the public tunnel costs about 0.75 s before the first byte; a connection already open costs about 0.2 s.
+ * Node closes an idle connection after a few seconds, which is shorter than the pause between turns of a call, so every sentence paid the
+ * 0.75 s. A tiny health ping every 2.5 s keeps one connection open while the voice is in use; it stops after 10 idle minutes.
+ */
+const warmers = new Map<string, { last: number; timer: ReturnType<typeof setInterval> }>();
+function keepWarm(base: string, headers: () => Record<string, string>, doFetch: typeof fetch) {
+  const w = warmers.get(base);
+  if (w) { w.last = Date.now(); return; }
+  const timer = setInterval(() => {
+    const cur = warmers.get(base);
+    if (!cur || Date.now() - cur.last > 10 * 60_000) { clearInterval(timer); warmers.delete(base); return; }
+    for (let i = 0; i < 3; i++) doFetch(`${base}/health`, { headers: headers(), signal: AbortSignal.timeout(4000) }).then((r) => r.arrayBuffer(), () => {}).catch(() => {}); // three at once = three open connections for the sentences a reply is split into
+  }, 2500);
+  timer.unref?.();
+  warmers.set(base, { last: Date.now(), timer });
+}
+
 export function createMaya2(config: Maya2Config) {
   const base = config.baseUrl.replace(/\/$/, "");
   const doFetch = config.fetch ?? fetch;
   const headers = (extra: Record<string, string> = {}) => ({ ...(config.token ? { authorization: `Bearer ${config.token}` } : {}), ...extra });
+  if (!config.fetch) keepWarm(base, headers, doFetch); // not in tests, which pass their own fetch
   const known = new Set<string>();
   /** Maya voice ids allow letters, digits, _ . - only. */
   const id = (voiceId: string) => `c_${voiceId.replace(/[^A-Za-z0-9_.-]/g, "_")}`.slice(0, 64);
@@ -106,6 +125,7 @@ export function createMaya2(config: Maya2Config) {
   }
 
   async function request(text: string, voiceId: string, format: "wav" | "pcm", signal?: AbortSignal, speed = 1): Promise<Response> {
+    if (!config.fetch) keepWarm(base, headers, doFetch);
     const vid = await ensureVoice(voiceId, signal);
     const t = maya2Text(text);
     const res = await doFetch(`${base}/v1/audio/speech`, {

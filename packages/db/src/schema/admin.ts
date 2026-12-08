@@ -95,7 +95,7 @@ export const sipTrunks = pgTable(
     id: id(),
     orgId: uuid("org_id").notNull().references(() => organizations.id),
     name: text("name").notNull(),
-    carrier: text("carrier", { enum: ["twilio"] }).notNull().default("twilio"),
+    carrier: text("carrier", { enum: ["twilio", "generic"] }).notNull().default("twilio"),
     providerTrunkSid: text("provider_trunk_sid").notNull(),
     terminationDomain: text("termination_domain"),
     originationUrls: text("origination_urls").array().notNull().default([]),

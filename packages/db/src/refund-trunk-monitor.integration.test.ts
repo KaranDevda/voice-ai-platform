@@ -49,6 +49,14 @@ describe.skipIf(!ownerUrl || !appUrl)("refunds from other gateways and scheduled
     expect((await saveTrunkHealthScheduled(app.db, trunkId, { status: "ok", checks: [], checkedAt: now() })).notify).toBe("");
   });
 
+  it("a SIP address monitor (no carrier account) is due for the worker even when Twilio is off, and a Twilio trunk is not", async () => {
+    const [m] = await owner.db.insert(sipTrunks).values({ orgId, carrier: "generic", name: `M-${tag}`, providerTrunkSid: `monitor:${tag}`, originationUrls: ["sip:pbx.example.com"] }).returning();
+    const noTwilio = await trunksDue(app.db, 5, 100, false);
+    expect(noTwilio.find((t) => t.id === m!.id)).toMatchObject({ carrier: "generic", originationUrls: ["sip:pbx.example.com"] });
+    expect(noTwilio.some((t) => t.id === trunkId)).toBe(false);
+    expect((await trunksDue(app.db, 5, 100, true)).some((t) => t.id === m!.id)).toBe(true);
+  });
+
   it("a person's chosen language is saved on the account and read back; bad codes are refused", async () => {
     const [u] = await owner.db.insert(users).values({ orgId, email: `lang-${tag}@example.test`, passwordHash: "x" }).returning();
     expect(await getUserLanguage(app.db, orgId, u!.id)).toBeNull();
