@@ -3,7 +3,7 @@ import { assertAuthorized, type AuthUser } from "@voiceai/auth";
 import { withOrg, type Db } from "./client";
 import { writeAudit } from "./audit";
 import { type LeadFilters } from "./lead-filters";
-import { callLogs, leads, smsMessages } from "./schema";
+import { callLogs, leads, smsMessages, users } from "./schema";
 
 const csvCell = (value: unknown) => {
   let text = value == null ? "" : String(value);
@@ -26,8 +26,8 @@ export function streamCallsCsv(db: Db, actor: AuthUser, filters: LeadFilters = {
         while (!cancelled) {
           const where = lastId ? and(...conditions, gt(callLogs.id, lastId)) : and(...conditions);
           const rows = await tx
-            .select({ id: callLogs.id, startedAt: callLogs.startedAt, direction: callLogs.direction, source: callLogs.source, status: callLogs.status, durationS: callLogs.durationS, leadName: leads.name, leadPhone: leads.phoneE164, agentEmail: (({} as any).email) })
-            .from(callLogs).leftJoin(leads, eq(leads.id, callLogs.leadId)).where(where).orderBy(asc(callLogs.id)).limit(1000);
+            .select({ id: callLogs.id, startedAt: callLogs.startedAt, direction: callLogs.direction, source: callLogs.source, status: callLogs.status, durationS: callLogs.durationS, leadName: leads.name, leadPhone: leads.phoneE164, agentEmail: users.email })
+            .from(callLogs).leftJoin(leads, eq(leads.id, callLogs.leadId)).leftJoin(users, eq(users.id, callLogs.agentUserId)).where(where).orderBy(asc(callLogs.id)).limit(1000);
           if (!rows.length) break;
           for (const r of rows) {
             if (cancelled) break;

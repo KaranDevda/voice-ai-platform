@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* Studio look: dark first, deep navy surfaces with a blue accent and sky waveforms. [data-theme="light"] switches it. */
+/* Studio look: light by default (the theme cookie "dark" switches to the dark look), deep navy surfaces with a blue accent and sky waveforms. [data-theme="light"] switches it. */
 :root {
   --background: #070b17;
   --foreground: #e6edfb;

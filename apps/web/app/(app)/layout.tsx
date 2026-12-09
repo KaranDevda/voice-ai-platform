@@ -35,7 +35,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   const brandStyle = brand.primary
     ? ({ "--primary": brand.primary, "--wave": brand.primary, "--primary-soft": `color-mix(in srgb, ${brand.primary} 18%, var(--background))`, "--primary-foreground": readableOn(brand.primary) } as CSSProperties)
     : undefined;
-  const theme = jar.get("theme")?.value === "light" ? "light" : "dark";
+  const theme = jar.get("theme")?.value === "dark" ? "dark" : "light";
   const impersonating = !!(await verifyToken<SessionClaims>(jar.get(SESSION_COOKIE)?.value, "session"))?.impBy;
 
   return (

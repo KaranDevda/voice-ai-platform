@@ -9,7 +9,7 @@ export const metadata = { title: "Bizfy Voice AI", description: "Bizfy Voice AI:
 export default async function RootLayout({ children }: { children: ReactNode }) {
   // The theme lives in a cookie so the server renders the right one: no flash, no inline script.
   const jar = await cookies();
-  const theme = jar.get("theme")?.value === "light" ? "light" : "dark";
+  const theme = jar.get("theme")?.value === "dark" ? "dark" : "light";
   const lang = await currentLang();
   return (
     <html lang={lang} dir={(await isRtl(lang)) ? "rtl" : "ltr"} data-theme={theme}>

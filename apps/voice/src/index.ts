@@ -56,11 +56,13 @@ const ORIGINS = allowedOrigins(env("WEB_ORIGIN"));
  * Where clone voice files are fetched from: the web app. WEB_BASE_URL if set, otherwise the first allowed address that
  * answers (the web app may be on port 3000 or 3001). Looked up once per call so a restarted web app is found.
  */
-let webBase = (env("WEB_BASE_URL") ?? "http://localhost:3000").replace(/\/$/, "");
+// 127.0.0.1, never "localhost": the Pocket TTS server given a localhost address for a voice file speaks the Hindi voice as humming (clear with 127.0.0.1; measured 9 Dec 2026).
+const numeric = (u: string) => u.replace(/\/$/, "").replace("//localhost", "//127.0.0.1");
+let webBase = numeric(env("WEB_BASE_URL") ?? "http://127.0.0.1:3000");
 async function findWebBase(): Promise<void> {
   if (env("WEB_BASE_URL")) return;
   for (const o of ORIGINS) {
-    if (await fetch(`${o}/login`, { method: "HEAD", signal: AbortSignal.timeout(800) }).then((r) => r.ok, () => false)) { webBase = o; return; }
+    if (await fetch(`${o}/login`, { method: "HEAD", signal: AbortSignal.timeout(800) }).then((r) => r.ok, () => false)) { webBase = numeric(o); return; }
   }
 }
 const MAX_SESSIONS = Number(env("MAX_SESSIONS") ?? 20);
