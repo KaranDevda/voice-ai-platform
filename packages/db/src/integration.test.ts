@@ -381,7 +381,7 @@ describe.skipIf(!ownerUrl || !appUrl)("integration", () => {
   describe("post-call analysis (Phase 4)", () => {
     type Status = "new" | "contacted" | "interested" | "callback_requested" | "not_interested" | "won" | "lost";
     let n = 0;
-    const analysis = (o: Partial<Parameters<typeof saveAnalysis>[2]> = {}): Parameters<typeof saveAnalysis>[2] => ({ summary: "Caller asked about price.", intent: "pricing_inquiry", sentimentScore: 0.4, sentimentLabel: "positive", nextAction: "Send the plan details", suggestedStatus: "interested", confidence: 0.9, doNotCall: false, ...o });
+    const analysis = (o: Partial<Parameters<typeof saveAnalysis>[2]> = {}): Parameters<typeof saveAnalysis>[2] => ({ summary: "Caller asked about price.", intent: "pricing_inquiry", sentimentScore: 0.4, sentimentLabel: "positive", nextAction: "Send the plan details", suggestedStatus: "interested", confidence: 0.9, doNotCall: false, followUpText: null, ...o });
     const mkCall = async (status: Status = "new", ageMs = 60_000, withTranscript = true) => {
       const [lead] = await owner.db.insert(leads).values({ orgId: ids.o1!, teamId: ids.tA!, ownerUserId: ids.mgr!, phoneE164: `+9177${String(++n).padStart(8, "0")}`, status }).returning();
       const [call] = await owner.db.insert(callLogs).values({ orgId: ids.o1!, teamId: ids.tA!, leadId: lead!.id, direction: "inbound", source: "ai_inbound", status: "connected", startedAt: new Date(), durationS: 30, createdAt: new Date(Date.now() - ageMs) }).returning();

@@ -31,6 +31,7 @@ const raw = z.object({
   suggested_status: z.string().optional().nullable(),
   confidence: z.coerce.number().optional().nullable(),
   do_not_call: z.union([z.boolean(), z.string()]).optional().nullable(),
+  follow_up_message: z.string().optional().nullable(),
 });
 
 export interface CallAnalysis {
@@ -43,6 +44,20 @@ export interface CallAnalysis {
   confidence: number | null;
   /** The caller clearly asked not to be called again. */
   doNotCall: boolean;
+  /** A short message to send the caller about what they asked for, or null. Already checked by safeFollowUp. */
+  followUpText: string | null;
+}
+
+/**
+ * The AI writes this from a transcript the caller helped shape, so it is checked like any other untrusted text: short, plain, no links, no e-mail
+ * addresses, no phone numbers and no payment words, so a caller cannot make the system send a stranger's link or number to them.
+ */
+export function safeFollowUp(v: string | null | undefined): string | null {
+  const t = (v ?? "").replace(/\s+/g, " ").trim();
+  if (t.length < 10 || t.length > 400) return null;
+  if (/[\[\]{}<>]/.test(t)) return null; // an unfilled placeholder such as [website URL] or {name}
+  if (/https?:|www\.|\b[a-z0-9-]+\.(com|in|io|co|net|org|app|link|me|xyz)\b|@|\d{6,}|\b(otp|password|cvv|upi|pin)\b/i.test(t)) return null;
+  return t;
 }
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
@@ -92,5 +107,6 @@ export function parseAnalysis(text: string): CallAnalysis | null {
     suggestedStatus: status,
     confidence: status ? conf : null,
     doNotCall: dnc,
+    followUpText: safeFollowUp(parsed.follow_up_message),
   };
 }

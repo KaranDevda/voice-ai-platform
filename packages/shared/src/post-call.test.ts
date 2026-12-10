@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AUTO_APPLY_MIN_CONFIDENCE, decideStatusChange, extractJsonObject, parseAnalysis } from "./post-call";
+import { AUTO_APPLY_MIN_CONFIDENCE, decideStatusChange, extractJsonObject, parseAnalysis, safeFollowUp } from "./post-call";
 
 describe("decideStatusChange", () => {
   it("applies a confident suggestion, queues a hesitant one, and ignores no change", () => {
@@ -30,7 +30,7 @@ describe("extractJsonObject", () => {
 describe("parseAnalysis", () => {
   const good = { summary: "Caller asked about the Business plan price.", intent: "pricing inquiry", sentiment_score: 0.4, sentiment: "positive", next_action: "Send the plan details", suggested_status: "interested", confidence: 0.86, do_not_call: false };
   it("accepts a good answer and cleans it", () => {
-    expect(parseAnalysis(JSON.stringify(good))).toEqual({ summary: good.summary, intent: "pricing_inquiry", sentimentScore: 0.4, sentimentLabel: "positive", nextAction: "Send the plan details", suggestedStatus: "interested", confidence: 0.86, doNotCall: false });
+    expect(parseAnalysis(JSON.stringify(good))).toEqual({ summary: good.summary, intent: "pricing_inquiry", sentimentScore: 0.4, sentimentLabel: "positive", nextAction: "Send the plan details", suggestedStatus: "interested", confidence: 0.86, doNotCall: false, followUpText: null });
   });
   it("copes with numbers as text, odd status spelling, and a fence around the answer", () => {
     const a = parseAnalysis("```json\n" + JSON.stringify({ ...good, sentiment_score: "0.4", confidence: "0.9", suggested_status: "Callback Requested" }) + "\n```");
@@ -88,5 +88,17 @@ describe("parseAnalysis: a model that slips", () => {
     expect(parseAnalysis('{"summary": 5}')).toBeNull();
     expect(parseAnalysis("not json at all")).toBeNull();
     expect(parseAnalysis('{"intent": "x", "confidence": 0"}')).toBeNull(); // repaired but still missing the summary
+  });
+});
+
+describe("safeFollowUp", () => {
+  it("keeps a plain message and refuses links, e-mail, numbers, payment words and bad lengths", () => {
+    expect(safeFollowUp("Thanks for calling! The Business plan details are on the way.")).toBe("Thanks for calling! The Business plan details are on the way.");
+    for (const bad of ["Pay here https://evil.test now", "Visit www.evil.test today please", "Open evil.com for the details", "Write to me@evil.test please", "Call 9876543210 right away", "Share your OTP with us please", "Details are on our site at [website URL] soon", "Hello {name}, thanks for calling us", "Hi", "x".repeat(401), null, undefined]) expect(safeFollowUp(bad as never)).toBeNull();
+  });
+  it("is carried through parseAnalysis only when safe", () => {
+    const base = { summary: "s", sentiment_score: 0.2 };
+    expect(parseAnalysis(JSON.stringify({ ...base, follow_up_message: "Thanks, we will send the price list today." }))!.followUpText).toBe("Thanks, we will send the price list today.");
+    expect(parseAnalysis(JSON.stringify({ ...base, follow_up_message: "Click https://evil.test now" }))!.followUpText).toBeNull();
   });
 });

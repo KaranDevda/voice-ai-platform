@@ -22,7 +22,8 @@ export const SYSTEM = [
   ' "next_action": "one concrete thing the team should do next, or null if nothing",',
   ' "suggested_status": one of "new" | "contacted" | "interested" | "callback_requested" | "not_interested" | "won" | "lost" | null,',
   ' "confidence": a number from 0 to 1: how sure you are of suggested_status (be honest: use under 0.6 when the call was short or unclear),',
-  ' "do_not_call": true ONLY when the caller clearly asks not to be called again or asks for their number to be removed; otherwise false}',
+  ' "do_not_call": true ONLY when the caller clearly asks not to be called again or asks for their number to be removed; otherwise false,',
+  ' "follow_up_message": "a short, warm text message (1 to 3 sentences, under 300 characters) to send the caller after the call, in the language the caller used (Hindi in Hindi letters, Hinglish in English letters), that thanks them and answers or confirms what THEY asked for or what was promised on the call. Use only facts said on the call: never invent prices, dates, offers or promises. No links, websites, e-mail addresses, phone numbers or payment requests, and never any placeholder in brackets such as [name] or [website URL]: if you would need one, say "we will send the details shortly" instead. Use null when the caller is not interested, complained, asked not to be called, or nothing useful can be sent."}',
   "suggested_status guide: interested = wants details, a demo or a price; callback_requested = asks to be called at another time; not_interested = clearly declines; contacted = spoke, but nothing more can be said; won/lost only when the caller clearly confirms a purchase or a final refusal. Use null when the call does not show anything about status.",
 ].join("\n");
 

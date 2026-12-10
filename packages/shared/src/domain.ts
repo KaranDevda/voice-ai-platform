@@ -105,7 +105,14 @@ export const orgSettingsSchema = z.object({
     })
     .prefault({}),
   /** Texts. With auto-reply on, an incoming text is answered by the AI (from the knowledge base) as a queued text. Needs numbers that can receive SMS (not Indian numbers on Plivo). */
-  sms: z.object({ autoReply: z.boolean().default(false) }).prefault({}),
+  sms: z.object({
+    autoReply: z.boolean().default(false),
+    /** After each analysed call, send the caller one short follow-up written from what they asked for. Off by default. Never to Do Not Disturb, without consent, or after a complaint or a refusal. */
+    callFollowUp: z.boolean().default(false),
+    /** "whatsapp" or "sms". For WhatsApp, followUpTemplate is the Meta-approved template (one variable) used to start the conversation; empty = free text, which only reaches people who wrote in the last 24 hours. */
+    followUpChannel: z.enum(["whatsapp", "sms"]).default("whatsapp"),
+    followUpTemplate: z.string().regex(/^[a-z0-9_]{0,200}$/, "lowercase letters, digits and _ only").default(""),
+  }).prefault({}),
   /** With this on, campaigns, texts and follow-up sequences need the organisation to have passed KYC (basic or business). Off by default. */
   compliance: z.object({ requireKyc: z.boolean().default(false) }).prefault({}),
   /** The phone line: who a call is handed to, and the optional touch-tone menu callers hear first (press 1 for ..., press 2 for ...). */

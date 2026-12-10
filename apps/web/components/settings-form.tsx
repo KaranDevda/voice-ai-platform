@@ -32,7 +32,10 @@ export function SettingsForm({ settings, dataRetentionDays, recordingRetentionDa
         brand: { name: str("brandName"), tagline: str("brandTagline"), primary: f.get("brandUse") === "on" ? str("brandPrimary") : "" },
         calling: { windowStart: str("windowStart"), windowEnd: str("windowEnd") },
         compliance: { requireKyc: f.get("requireKyc") === "on" },
-        sms: { autoReply: f.get("smsAutoReply") === "on" },
+        sms: {
+          autoReply: f.get("smsAutoReply") === "on", callFollowUp: f.get("callFollowUp") === "on",
+          followUpChannel: str("followUpChannel") === "sms" ? "sms" : "whatsapp", followUpTemplate: str("followUpTemplate").trim(),
+        },
         billing: {
           enabled: f.get("billingEnabled") === "on", enforce: f.get("billingEnforce") === "on",
           callPerMinPaise: Math.round(Number(str("callPerMinPaise")) || 0), smsPaise: Math.round(Number(str("smsPaise")) || 0),
@@ -108,6 +111,12 @@ export function SettingsForm({ settings, dataRetentionDays, recordingRetentionDa
           <CardHeader title="Texts" description="How incoming texts are handled" />
           <CardBody className="grid gap-4">
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="smsAutoReply" className={check} defaultChecked={settings.sms.autoReply} /> <T>Answer incoming texts automatically (the AI replies from the knowledge base)</T></label>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="callFollowUp" className={check} defaultChecked={settings.sms.callFollowUp} /> <T>After each call, send the caller a follow-up message about what they asked for</T></label>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Send it by"><select name="followUpChannel" defaultValue={settings.sms.followUpChannel} className="h-9 rounded-md border border-input bg-background px-2 text-sm"><option value="whatsapp">WhatsApp</option><option value="sms">SMS</option></select></Field>
+              <Field label="WhatsApp template name" hint="Approved in Meta; empty = free text (24 h window only)"><Input name="followUpTemplate" defaultValue={settings.sms.followUpTemplate} placeholder="call_follow_up" /></Field>
+            </div>
+            <p className="text-xs text-muted-foreground"><T>The AI writes one short message from the call. It is never sent to Do Not Disturb or no-consent leads, after a complaint or a refusal, or twice in 24 hours, and only inside the calling hours. Off by default.</T></p>
             <p className="text-xs text-muted-foreground"><T>Needs a number that can receive texts. Plivo cannot receive texts on Indian numbers. A person gets at most one automatic reply every 10 minutes, and STOP always switches Do Not Disturb on.</T></p>
           </CardBody>
         </Card>

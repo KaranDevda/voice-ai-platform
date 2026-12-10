@@ -1,10 +1,10 @@
 import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { assertAuthorized, type AuthUser } from "@voiceai/auth";
-import { decideStatusChange, type CallAnalysis, type LeadStatus, type TranscriptSegment } from "@voiceai/shared";
+import { decideStatusChange, orgSettingsSchema, type CallAnalysis, type LeadStatus, type TranscriptSegment } from "@voiceai/shared";
 import { writeAudit } from "./audit";
 import { withOrg, type Db } from "./client";
 import { assertKyc } from "./platform-admin";
-import { auditLogs, callAnalysisAttempts, callInsights, callLogs, callTranscripts, campaignTargets, campaigns, leadStatusHistory, leads, postCallSequenceRules, sequenceEnrollments, sequences } from "./schema";
+import { auditLogs, callAnalysisAttempts, callInsights, callLogs, callTranscripts, campaignTargets, campaigns, leadStatusHistory, leads, organizations, postCallSequenceRules, sequenceEnrollments, sequences, smsMessages } from "./schema";
 
 export interface PendingCall { callLogId: string; orgId: string }
 
@@ -97,6 +97,22 @@ export async function saveAnalysis(db: Db, p: PendingCall, a: CallAnalysis, mode
               if (added.length) {
                 enrolled = true;
                 await writeAudit(tx, { orgId: p.orgId, teamId: lead.teamId, action: "sequence.auto_enroll", entity: "sequences", entityId: rule.sequenceId, after: { leadId: call.leadId, callLogId: call.id, status: finalStatus } });
+              }
+            }
+          }
+          // A message written from this call: what the caller asked for, sent by WhatsApp or SMS. Only when the organisation turned it on, the AI
+          // wrote a safe text, the call was not a complaint or a refusal, the lead was not texted automatically in the last 24 hours, and KYC is fine.
+          if (a.followUpText && finalStatus !== "not_interested" && a.intent !== "not_interested" && a.intent !== "complaint" && a.sentimentLabel !== "negative") {
+            const [org] = await tx.select({ s: organizations.settingsJson }).from(organizations).where(eq(organizations.id, p.orgId));
+            const cfg = orgSettingsSchema.parse(org?.s ?? {}).sms;
+            let kycOk2 = true;
+            try { if (cfg.callFollowUp) await assertKyc(tx, p.orgId); } catch { kycOk2 = false; }
+            if (cfg.callFollowUp && kycOk2) {
+              const [{ n } = { n: 0 }] = await tx.select({ n: sql<number>`count(*)::int` }).from(auditLogs)
+                .where(and(eq(auditLogs.action, "sms.auto_followup"), eq(auditLogs.entityId, call.leadId), sql`${auditLogs.at} > now() - interval '24 hours'`));
+              if (n === 0) {
+                await tx.insert(smsMessages).values({ orgId: p.orgId, leadId: call.leadId, direction: "outbound", body: a.followUpText, channel: cfg.followUpChannel, waTemplate: cfg.followUpChannel === "whatsapp" && cfg.followUpTemplate ? cfg.followUpTemplate : null });
+                await writeAudit(tx, { orgId: p.orgId, teamId: lead.teamId, action: "sms.auto_followup", entity: "leads", entityId: call.leadId, after: { callLogId: call.id, channel: cfg.followUpChannel, intent: a.intent } });
               }
             }
           }
