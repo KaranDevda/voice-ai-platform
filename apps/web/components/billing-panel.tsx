@@ -1,4 +1,6 @@
 "use client";
+
+import { FileDrop } from "./ui/file-drop";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Badge } from "./ui/badge";
@@ -174,7 +176,7 @@ export function BillingPanel({ balancePaise, billing, canEdit, isPlatformAdmin, 
               </form>
               <div className="grid gap-2">
                 <Field label="Import many at once" hint="A CSV with a first row of column names: country, call_per_min_paise, sms_paise. Existing countries are updated."><Textarea rows={4} value={csv} onChange={(e) => setCsv(e.target.value)} placeholder={"country,call_per_min_paise,sms_paise\nIN,150,25\nUS,400,90"} /></Field>
-                <input type="file" accept=".csv,.txt" aria-label="Price list file" onChange={async (e) => { const f = e.target.files?.[0]; if (f) setCsv(await f.text()); }} />
+                <FileDrop accept=".csv,.txt" ariaLabel="Price list file" label="Click to upload a price list or drag it here" hint="CSV file" onFile={async (f) => { if (f) setCsv(await f.text()); }} />
                 <div><Button type="button" variant="outline" disabled={!csv.trim()} onClick={() => void importRates()}>Import prices</Button></div>
                 {imported && <div role="status" className="text-sm"><p><T>Saved</T> {imported.saved} <T>{imported.saved === 1 ? "country" : "countries"}</T>.</p>{imported.problems.length > 0 && <ul className="mt-1 list-disc ps-5 text-muted-foreground">{imported.problems.slice(0, 10).map((p) => <li key={p.row}><T>Row</T> {p.row}: {p.reason}</li>)}</ul>}</div>}
               </div>

@@ -1,4 +1,6 @@
 "use client";
+
+import { FileDrop } from "./ui/file-drop";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Badge } from "./ui/badge";
@@ -53,8 +55,8 @@ export function KycPanel({ tier, canSubmit, submissions }: { tier: string; canSu
               <Field label="GSTIN" hint={f.tier === "business" ? "Required for business" : "Optional"}><Input value={f.gstin} onChange={(e) => set("gstin", e.target.value.toUpperCase())} maxLength={15} required={f.tier === "business"} /></Field>
               <Field label="Contact person"><Input value={f.contactName} onChange={(e) => set("contactName", e.target.value)} maxLength={80} required /></Field>
               <Field label="Contact phone" hint="Like +919876543210"><Input value={f.contactPhone} onChange={(e) => set("contactPhone", e.target.value)} maxLength={20} required /></Field>
-              <Field label="PAN card copy" hint="PDF, PNG or JPEG, up to 2 MB"><Input type="file" accept="application/pdf,image/png,image/jpeg" onChange={(e) => setFiles((x) => ({ ...x, pan: e.target.files?.[0] ?? null }))} required /></Field>
-              {f.tier === "business" && <Field label="GST registration certificate" hint="PDF, PNG or JPEG, up to 2 MB"><Input type="file" accept="application/pdf,image/png,image/jpeg" onChange={(e) => setFiles((x) => ({ ...x, gst: e.target.files?.[0] ?? null }))} required /></Field>}
+              <Field label="PAN card copy" hint="PDF, PNG or JPEG, up to 2 MB"><FileDrop accept="application/pdf,image/png,image/jpeg" label="Click to upload or drag the PAN card here" required onFile={(f) => setFiles((x) => ({ ...x, pan: f }))} /></Field>
+              {f.tier === "business" && <Field label="GST registration certificate" hint="PDF, PNG or JPEG, up to 2 MB"><FileDrop accept="application/pdf,image/png,image/jpeg" label="Click to upload or drag the certificate here" required onFile={(f) => setFiles((x) => ({ ...x, gst: f }))} /></Field>}
               <div className="md:col-span-2"><Field label="Registered address"><Textarea rows={2} value={f.address} onChange={(e) => set("address", e.target.value)} maxLength={300} required /></Field></div>
               <div className="md:col-span-2"><Button type="submit" disabled={busy}>{busy ? "Sending…" : "Send for review"}</Button></div>
             </form>

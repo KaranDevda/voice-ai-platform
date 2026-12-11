@@ -1,4 +1,6 @@
 "use client";
+
+import { FileDrop } from "./ui/file-drop";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { Badge } from "./ui/badge";
@@ -172,7 +174,7 @@ export function CampaignsAdmin({ campaigns, timing, templates, callerIds, agentP
             <Field label="Name"><Input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} required /></Field>
             <Field label="Tags" hint="Comma separated, e.g. diwali, vip"><Input value={tags} onChange={(e) => setTags(e.target.value)} required /></Field>
             <Field label="What it does" hint={mode === "audio" ? "Plays your recording, then hangs up" : "An AI conversation"}><Select value={mode} onChange={(e) => setMode(e.target.value as "ai" | "audio")}><option value="ai"><T>AI conversation</T></option><option value="audio"><T>Play a recording</T></option></Select></Field>
-            {mode === "audio" && <Field label="Recording (MP3 or WAV, up to 5 MB)"><input type="file" accept=".mp3,.wav,audio/mpeg,audio/wav" onChange={(e) => setFile(e.target.files?.[0] ?? null)} aria-label="Recording file" /></Field>}
+            {mode === "audio" && <Field label="Recording (MP3 or WAV, up to 5 MB)"><FileDrop accept=".mp3,.wav,audio/mpeg,audio/wav" ariaLabel="Recording file" label="Click to upload a recording or drag it here" hint="MP3 or WAV, up to 5 MB" onFile={(f) => setFile(f)} /></Field>}
             <Field label="Language"><Select value={language} onChange={(e) => setLanguage(e.target.value)}><option value="en-hi"><T>Hindi + English</T></option><option value="hi"><T>Hindi</T></option><option value="en"><T>English</T></option></Select></Field>
             {mode === "ai" && <Field label="AI model" hint={aiModel === "inherit" ? "Uses the model selected in AI settings." : aiModel === "default" ? "Uses the configured AskG1 service." : "Requires OPENROUTER_API_KEY on the voice server."}><Select value={aiModel} onChange={(e) => setAiModel(e.target.value as typeof aiModel)}><option value="inherit"><T>Use AI settings</T></option><option value="default"><T>AskG1</T></option><option value="openrouter"><T>OpenRouter</T></option></Select></Field>}
             {mode === "ai" && aiModel === "openrouter" && <Field label="OpenRouter model ID" hint="Example: openai/gpt-4o-mini"><Input value={openrouterModel} onChange={(e) => setOpenrouterModel(e.target.value)} maxLength={100} required pattern="[a-zA-Z0-9][a-zA-Z0-9._-]*/[a-zA-Z0-9][a-zA-Z0-9._:-]*" /></Field>}
