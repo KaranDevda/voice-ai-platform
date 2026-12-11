@@ -4,6 +4,7 @@ import { formatDateTime } from "@/lib/utils";
 import { Button } from "./ui/button";
 import { Card, CardBody, CardHeader } from "./ui/card";
 import { Field, Input, Select } from "./ui/form";
+import { useRequired } from "./ui/required";
 import { T, useLang, useT } from "./t";
 
 interface ApiTokenRow {
@@ -39,8 +40,9 @@ export function ApiTokenManager({ availablePermissions }: { availablePermissions
     setSelected((current) => current.includes(permission) ? current.filter((p) => p !== permission) : [...current, permission]);
   }
 
+  const req = useRequired([["Name", !name.trim()], ["At least one permission", selected.length === 0]]);
   async function create(e: FormEvent) {
-    e.preventDefault(); setBusy(true); setError(""); setNewToken(""); setCopied(false);
+    e.preventDefault(); if (!req.ok()) return; setBusy(true); setError(""); setNewToken(""); setCopied(false);
     const res = await fetch("/api/account/api-tokens", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, permissions: selected, expiresInDays: days }) });
     const body = await res.json().catch(() => ({}));
     setBusy(false);
@@ -70,7 +72,7 @@ export function ApiTokenManager({ availablePermissions }: { availablePermissions
           </div>
         </fieldset>
         {error && <p role="alert" className="text-sm text-danger"><T>{error}</T></p>}
-        <div><Button type="submit" disabled={busy || !name.trim() || selected.length === 0}>{busy ? "Creating…" : "Create API token"}</Button></div>
+        {req.note}<div><Button type="submit" disabled={busy}>{busy ? "Creating…" : "Create API token"}</Button></div>
       </form>}
 
       {newToken && <div className="grid gap-2 rounded-md border border-warning p-3" role="status">

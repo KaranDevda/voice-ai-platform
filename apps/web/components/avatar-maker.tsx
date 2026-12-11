@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useRequired } from "@/components/ui/required";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { T } from "@/components/t";
 import { captureAvatar, type Captured } from "@/lib/avatar-capture";
@@ -113,8 +114,10 @@ export function AvatarMaker({ avatars, voices, recordings }: { avatars: SavedAva
     finally { setBusy(""); }
   }
 
+  const req = useRequired([["Name", !name.trim()]]);
   async function save() {
     if (!cap) return;
+    if (!req.ok()) return;
     setBusy("saving"); setError("");
     const res = await fetch("/api/avatars", {
       method: "POST", headers: { "content-type": "application/json" },
@@ -204,7 +207,7 @@ export function AvatarMaker({ avatars, voices, recordings }: { avatars: SavedAva
                   <option value="">No voice linked</option>
                   {voices.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
                 </select>
-                <Button disabled={!name.trim() || busy === "saving"} onClick={() => void save()}>{busy === "saving" ? "Saving…" : "Save avatar"}</Button>
+                {req.note}<Button disabled={busy === "saving"} onClick={() => void save()}>{busy === "saving" ? "Saving…" : "Save avatar"}</Button>
               </>
             ) : <p className="text-sm text-muted-foreground"><T>The chosen frame appears here.</T></p>}
           </div>

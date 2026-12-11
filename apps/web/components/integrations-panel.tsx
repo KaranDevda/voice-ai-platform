@@ -5,6 +5,7 @@ import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Card, CardBody, CardHeader } from "./ui/card";
 import { Field, Input } from "./ui/form";
+import { useRequired } from "./ui/required";
 import { Table, Td, Th, Tr } from "./ui/table";
 import { formatDateTime, titleCase } from "@/lib/utils";
 import { T, useLang } from "./t";
@@ -46,8 +47,10 @@ export function IntegrationsPanel({ canEdit, events, endpoints, deliveries }: { 
     return () => clearInterval(timer);
   }, [endpoints, router]);
 
+  const req = useRequired([["Name", !name.trim()], ["At least one event", chosen.length === 0], ["Access token", !!native && !token && !adv.refreshToken]]);
   async function create(e: FormEvent) {
     e.preventDefault();
+    if (!req.ok()) return;
     setBusy(true); setError(""); setSecret(null);
     const res = await fetch("/api/integrations", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, url, events: chosen, provider, ...(native ? { credentials: { accessToken: token || undefined, ...Object.fromEntries(Object.entries(adv).filter(([, v]) => v)) } } : {}) }) });
     const b = await res.json().catch(() => ({}));
@@ -132,7 +135,7 @@ export function IntegrationsPanel({ canEdit, events, endpoints, deliveries }: { 
               <fieldset className="grid gap-1 text-sm"><legend className="mb-1 font-medium"><T>Send me</T></legend>
                 {events.map((ev) => <label key={ev} className="flex items-center gap-2"><input type="checkbox" checked={chosen.includes(ev)} onChange={(e) => setChosen((c) => (e.target.checked ? [...c, ev] : c.filter((x) => x !== ev)))} /> <code>{ev}</code> <span className="text-muted-foreground">{EVENT_NOTE[ev]}</span></label>)}
               </fieldset>
-              <div><Button type="submit" disabled={busy || !name.trim() || chosen.length === 0 || (native && !token && !adv.refreshToken)}>{busy ? "Adding…" : native ? "Connect" : "Add address"}</Button></div>
+              {req.note}<div><Button type="submit" disabled={busy}>{busy ? "Adding…" : native ? "Connect" : "Add address"}</Button></div>
             </form>
           </CardBody>
         </Card>

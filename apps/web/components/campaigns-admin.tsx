@@ -7,6 +7,7 @@ import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Card, CardBody, CardHeader } from "./ui/card";
 import { Field, Input, Select, Textarea } from "./ui/form";
+import { useRequired } from "./ui/required";
 import { Table, Td, Th, Tr } from "./ui/table";
 import { formatDateTime, titleCase } from "@/lib/utils";
 import { T, Tf, useLang } from "./t";
@@ -73,7 +74,11 @@ export function CampaignsAdmin({ campaigns, timing, templates, callerIds, agentP
     setFile(null); setStartAt(""); setTemplateMessage(`Loaded “${t.name}”. Choose a new campaign name and start time.`);
   }
 
+  const req = useRequired([["Name", !name.trim()], ["Tags", !tags.trim()], ["Recording", mode === "audio" && !file]]);
+  const reqTpl = useRequired([["Template name", !templateName.trim()], ["Tags", !tags.trim()]]);
+  const reqProfile = useRequired([["Profile name", !profileName.trim()], ["Instructions", !profileInstructions.trim()], ["Knowledge", !profileKnowledge.trim()]]);
   async function saveTemplate() {
+    if (!reqTpl.ok()) return;
     setError(""); setTemplateMessage(""); setTemplateBusy(true);
     try {
       const res = await fetch("/api/campaigns/templates", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({
@@ -88,7 +93,7 @@ export function CampaignsAdmin({ campaigns, timing, templates, callerIds, agentP
   }
 
   async function createProfile(e: FormEvent) {
-    e.preventDefault(); setError(""); setProfileBusy(true);
+    e.preventDefault(); if (!reqProfile.ok()) return; setError(""); setProfileBusy(true);
     try {
       const res = await fetch("/api/agent-profiles", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: profileName, instructions: profileInstructions, knowledgeText: profileKnowledge }) });
       const result = await res.json().catch(() => ({}));
@@ -140,6 +145,7 @@ export function CampaignsAdmin({ campaigns, timing, templates, callerIds, agentP
 
   async function create(e: FormEvent) {
     e.preventDefault();
+    if (!req.ok()) return;
     setBusy(true); setError("");
     const res = await fetch("/api/campaigns", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({
       name, language, callerId: callerId || null, aiModel, openrouterModel: aiModel === "openrouter" ? openrouterModel : undefined, agentProfileId: mode === "ai" ? agentProfileId || null : null, autoSchedule, tags: tags.split(/[,;|]/).map((t) => t.trim()).filter(Boolean), startAt: !autoSchedule && startAt ? new Date(startAt).toISOString() : undefined,
@@ -197,10 +203,10 @@ export function CampaignsAdmin({ campaigns, timing, templates, callerIds, agentP
               <p className="text-sm font-medium"><T>A/B test (optional): up to 3 opening lines</T> <span className="font-normal text-muted-foreground"><T>— each person hears one; the AI and recording notice is always said first. Use at least two.</T></span></p>
               {variants.map((v, i) => <Input key={i} value={v} maxLength={300} placeholder={`Opening line ${"ABC"[i]}`} onChange={(e) => setVariants((all) => all.map((x, j) => (j === i ? e.target.value : x)))} />)}
             </div>}
-            <div className="flex items-end"><Button type="submit" disabled={busy || !name.trim() || !tags.trim() || (mode === "audio" && !file)}>{busy ? "Creating…" : "Create campaign"}</Button></div>
+            {req.note}<div className="flex items-end"><Button type="submit" disabled={busy}>{busy ? "Creating…" : "Create campaign"}</Button></div>
             <div className="flex flex-wrap items-end gap-2 md:col-span-3">
               <div className="min-w-56 flex-1"><Field label="Template name" hint="Saving the same name updates that template"><Input value={templateName} onChange={(e) => setTemplateName(e.target.value)} maxLength={120} /></Field></div>
-              <Button type="button" variant="outline" disabled={templateBusy || !templateName.trim() || !tags.trim()} onClick={() => void saveTemplate()}>{templateBusy ? "Saving…" : "Save settings as template"}</Button>
+              {reqTpl.note}<Button type="button" variant="outline" disabled={templateBusy} onClick={() => void saveTemplate()}>{templateBusy ? "Saving…" : "Save settings as template"}</Button>
             </div>
           </form>
           {error && <p role="alert" className="mt-3 text-sm text-danger"><T>{error}</T></p>}
@@ -215,7 +221,7 @@ export function CampaignsAdmin({ campaigns, timing, templates, callerIds, agentP
             <Field label="Profile name"><Input value={profileName} onChange={(e) => setProfileName(e.target.value)} maxLength={80} required /></Field>
             <div className="md:col-span-2"><Field label="Instructions" hint="How this agent should behave (up to 6000 characters)"><Textarea value={profileInstructions} onChange={(e) => setProfileInstructions(e.target.value)} maxLength={6000} rows={4} required /></Field></div>
             <div className="md:col-span-2"><Field label="Knowledge" hint="Facts this agent may use (up to 12000 characters)"><Textarea value={profileKnowledge} onChange={(e) => setProfileKnowledge(e.target.value)} maxLength={12000} rows={5} required /></Field></div>
-            <div><Button type="submit" disabled={profileBusy || !profileName.trim() || !profileInstructions.trim() || !profileKnowledge.trim()}>{profileBusy ? "Saving…" : "Create agent profile"}</Button></div>
+            {reqProfile.note}<div><Button type="submit" disabled={profileBusy}>{profileBusy ? "Saving…" : "Create agent profile"}</Button></div>
           </form>
           {agentProfiles.length > 0 && <div className="grid gap-3 text-sm">{agentProfiles.map((p) => (
             <div key={p.id} className="grid gap-2 border-t border-border pt-2">

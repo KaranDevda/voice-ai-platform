@@ -9,6 +9,7 @@ import { audioDurationMs, samplesToWav } from "@/lib/wav";
 import { Button, buttonClass } from "./ui/button";
 import { Card, CardBody, CardHeader } from "./ui/card";
 import { Field, Input, Select } from "./ui/form";
+import { useRequired } from "./ui/required";
 import { Notice } from "./ui/page";
 import { Recorder } from "./recorder";
 import { T, Tf, useLang } from "./t";
@@ -50,7 +51,10 @@ export function CloneWizard({ staff, consents, cloningReady, builtInHindi = fals
 
   const consentOk = !!donor && (mode === "existing" ? !!consentId : !!c.purpose.trim() && !!c.doc.trim() && !!c.date);
 
+  const reqFind = useRequired([["First name", !first.trim()], ["Last name", !last.trim()]]);
+  const reqCreate = useRequired([["Consent confirmation", !confirm], ["Voice name", !label.trim()], ["Gender", !gender]]);
   async function findPerson() {
+    if (!reqFind.ok()) return;
     setError(""); setBusy(true);
     try {
       const res = await fetch("/api/studio/donors", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ firstName: first, lastName: last }) });
@@ -79,6 +83,7 @@ export function CloneWizard({ staff, consents, cloningReady, builtInHindi = fals
   }
 
   async function create() {
+    if (!reqCreate.ok()) return;
     setBusy(true); setError("");
     const form = new FormData();
     form.set("label", label); form.set("gender", gender); form.set("donorUserId", donor); form.set("consentRecordId", consentId);
@@ -147,7 +152,7 @@ export function CloneWizard({ staff, consents, cloningReady, builtInHindi = fals
                   <Field label="First name"><Input value={first} onChange={(e) => setFirst(e.target.value)} autoComplete="off" required maxLength={60} /></Field>
                   <Field label="Last name"><Input value={last} onChange={(e) => setLast(e.target.value)} autoComplete="off" required maxLength={60} /></Field>
                 </div>
-                <div><Button type="submit" disabled={!first.trim() || !last.trim() || busy}>{busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}Continue</Button></div>
+                {reqFind.note}<div><Button type="submit" disabled={busy}>{busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}Continue</Button></div>
               </form>
             ) : (
               <div className="flex items-center justify-between gap-3 rounded-xl bg-muted px-4 py-3 text-sm">
@@ -249,7 +254,7 @@ export function CloneWizard({ staff, consents, cloningReady, builtInHindi = fals
             {error && <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger"><T>{error}</T></p>}
             <div className="flex gap-2">
               <Button variant="outline" onClick={() => setStep(1)}>Back</Button>
-              <Button size="lg" disabled={!confirm || !label.trim() || !gender || busy || !cloningReady} onClick={() => void create()}>
+              {reqCreate.note}<Button size="lg" disabled={busy || !cloningReady} onClick={() => void create()}>
                 {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Fingerprint className="h-4 w-4" aria-hidden />}{busy ? "Cloning…" : "Create voice"}
               </Button>
             </div>

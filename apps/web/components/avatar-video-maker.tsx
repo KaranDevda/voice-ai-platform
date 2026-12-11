@@ -2,6 +2,7 @@
 import { Download, Loader2, Play } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { useRequired } from "@/components/ui/required";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { T } from "@/components/t";
 import { AvatarStream } from "@/lib/avatar-stream";
@@ -34,9 +35,11 @@ export function AvatarVideoMaker({ avatars, voices }: { avatars: VideoAvatar[]; 
   useEffect(() => () => { stream.current?.destroy(); }, []);
   useEffect(() => () => { if (video) URL.revokeObjectURL(video.url); }, [video]);
 
+  const req = useRequired([["Script", !script.trim()], ["Voice", !voice]]);
   async function make() {
     const el = canvas.current;
-    if (!el || !avatarId || !script.trim() || !voice) return;
+    if (!el || !avatarId) return;
+    if (!req.ok()) return;
     setError(""); setNote(""); setVideo(null); setPhase("loading");
     let ctx: AudioContext | null = null;
     try {
@@ -115,7 +118,7 @@ export function AvatarVideoMaker({ avatars, voices }: { avatars: VideoAvatar[]; 
             placeholder="GPU avatar link for real lip-sync (optional)" aria-label="GPU avatar link" spellCheck={false} className="w-full rounded-lg border border-border bg-card px-3 py-1.5 text-sm" />
           <p className="-mt-1 text-xs text-muted-foreground"><T>{gpu ? "Real lip-sync from the GPU avatar server (MuseTalk)." : "Browser avatar (head motion and a drawn mouth). Paste the AVATAR_URL link from the avatar notebook for real lip-sync."}</T></p>
           <textarea value={script} onChange={(e) => setScript(e.target.value)} disabled={busy} rows={6} maxLength={2000} placeholder="Type what the avatar should say…" aria-label="Script" className="w-full rounded-lg border border-border bg-card px-3 py-2 text-sm" />
-          <Button disabled={busy || !script.trim() || !voice} onClick={() => void make()}>
+          {req.note}<Button disabled={busy} onClick={() => void make()}>
             {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden /> : <Play className="mr-2 h-4 w-4" aria-hidden />}
             <T>{phase === "loading" ? "Preparing the face…" : phase === "voice" ? "Making the voice…" : phase === "rendering" ? "Drawing the lip-sync on the GPU…" : phase === "recording" ? "Recording…" : "Make video"}</T>
           </Button>

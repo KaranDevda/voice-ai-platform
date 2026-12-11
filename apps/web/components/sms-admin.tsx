@@ -5,6 +5,7 @@ import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Card, CardBody, CardHeader } from "./ui/card";
 import { Field, Input, Textarea } from "./ui/form";
+import { useRequired } from "./ui/required";
 import { Table, Td, Th, Tr } from "./ui/table";
 import { formatDateTime, titleCase } from "@/lib/utils";
 import { T, useLang } from "./t";
@@ -27,8 +28,11 @@ export function SmsAdmin({ counts, rows, templates }: { counts: Record<string, n
   const [channel, setChannel] = useState<"sms" | "whatsapp">("sms");
   const [waTemplate, setWaTemplate] = useState("");
 
+  const req = useRequired([["Message", !text.trim()], ["Tags", !tags.trim()]]);
+  const reqTpl = useRequired([["Template name", !tplName.trim()], ["Message", !text.trim()]]);
   async function send(e: FormEvent) {
     e.preventDefault();
+    if (!req.ok()) return;
     setBusy(true); setError(""); setNote("");
     const res = await fetch("/api/sms", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ body: text, channel, ...(channel === "whatsapp" && waTemplate.trim() ? { waTemplate: waTemplate.trim() } : {}), tags: tags.split(/[,;|]/).map((t) => t.trim()).filter(Boolean) }) });
     setBusy(false);
@@ -44,6 +48,7 @@ export function SmsAdmin({ counts, rows, templates }: { counts: Record<string, n
     if (t) setText(t.body);
   }
   async function saveTemplate() {
+    if (!reqTpl.ok()) return;
     setError(""); setNote("");
     const res = await fetch("/api/sms/templates", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: tplName, body: text }) });
     const b = await res.json().catch(() => ({}));
@@ -71,9 +76,9 @@ export function SmsAdmin({ counts, rows, templates }: { counts: Record<string, n
             {error && <p role="alert" className="text-sm text-danger"><T>{error}</T></p>}
             {note && <p role="status" className="text-sm text-success"><T>{note}</T></p>}
             <div className="flex flex-wrap items-end gap-2">
-              <Button type="submit" disabled={busy || !text.trim() || !tags.trim()}>{busy ? "Queuing…" : "Send"}</Button>
+              {req.note}<Button type="submit" disabled={busy}>{busy ? "Queuing…" : "Send"}</Button>
               <div className="min-w-48"><Input placeholder="Template name" value={tplName} onChange={(e) => setTplName(e.target.value)} maxLength={80} aria-label="Template name" /></div>
-              <Button type="button" variant="outline" disabled={!tplName.trim() || !text.trim()} onClick={() => void saveTemplate()}>Save as template</Button>
+              {reqTpl.note}<Button type="button" variant="outline" onClick={() => void saveTemplate()}>Save as template</Button>
             </div>
           </form>
         </CardBody>

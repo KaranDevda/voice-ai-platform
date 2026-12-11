@@ -5,6 +5,7 @@ import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Card, CardBody, CardHeader } from "./ui/card";
 import { Field, Input } from "./ui/form";
+import { useRequired } from "./ui/required";
 import { T, useT, useLang } from "./t";
 import { formatDateTime } from "@/lib/utils";
 
@@ -34,8 +35,10 @@ export function SipMonitorPanel({ canManage, monitors }: { canManage: boolean; m
     } catch { setError("Could not reach the server. Try again."); }
     finally { setBusy(""); }
   }
+  const req = useRequired([["Name", !name.trim()], ["SIP address", !sipUrl.trim()]]);
   function add(e: FormEvent) {
     e.preventDefault();
+    if (!req.ok()) return;
     void call("add", "/api/trunks/monitor", { method: "POST", body: JSON.stringify({ name, sipUrl }) }, () => { setName(""); setSipUrl(""); });
   }
 
@@ -64,7 +67,7 @@ export function SipMonitorPanel({ canManage, monitors }: { canManage: boolean; m
           <form onSubmit={add} className="grid gap-3 sm:grid-cols-2">
             <Field label={t("Name")}><Input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} required /></Field>
             <Field label={t("Your SIP address")} hint="sip:pbx.example.com or sips:sbc.example.com:5061"><Input value={sipUrl} onChange={(e) => setSipUrl(e.target.value)} maxLength={255} required /></Field>
-            <div><Button type="submit" disabled={!!busy || !name.trim() || !sipUrl.trim()}>{busy === "add" ? t("Adding…") : t("Start watching")}</Button></div>
+            {req.note}<div><Button type="submit" disabled={!!busy}>{busy === "add" ? t("Adding…") : t("Start watching")}</Button></div>
           </form>
         )}
       </CardBody>

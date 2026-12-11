@@ -5,6 +5,7 @@ import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Card, CardBody, CardHeader } from "./ui/card";
 import { Field, Input, Select } from "./ui/form";
+import { useRequired } from "./ui/required";
 import { T, useT, useLang } from "./t";
 import { formatDateTime } from "@/lib/utils";
 
@@ -39,8 +40,10 @@ export function TrunksPanel({ canManage, trunks, numbers }: { canManage: boolean
     } catch { setError("Could not reach the server. Try again."); }
     finally { setBusy(""); }
   }
+  const req = useRequired([["Name", !name.trim()], ["Origination URL", !originationUrl.trim()]]);
   function create(e: FormEvent) {
     e.preventDefault();
+    if (!req.ok()) return;
     void call("create", "/api/trunks", { method: "POST", body: JSON.stringify({ name, originationUrl, ...(allowIp.trim() ? { allowIp: allowIp.trim() } : {}), ...(username.trim() ? { credential: { username: username.trim(), password } } : {}) }) },
       () => { setName(""); setOriginationUrl(""); setAllowIp(""); setUsername(""); setPassword(""); });
   }
@@ -93,7 +96,7 @@ export function TrunksPanel({ canManage, trunks, numbers }: { canManage: boolean
                 <Field label={t("SIP username")}><Input value={username} onChange={(e) => setUsername(e.target.value)} maxLength={32} autoComplete="off" /></Field>
                 <Field label={t("SIP password")} hint={t("12+ characters, upper, lower, digit")}><Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} maxLength={64} autoComplete="new-password" required={!!username} /></Field>
               </div>
-              <div><Button type="submit" disabled={!!busy || !name.trim() || !originationUrl.trim()}>{busy === "create" ? t("Creating…") : t("Create trunk")}</Button></div>
+              {req.note}<div><Button type="submit" disabled={!!busy}>{busy === "create" ? t("Creating…") : t("Create trunk")}</Button></div>
             </form>
           </CardBody>
         </Card>

@@ -5,6 +5,7 @@ import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Card, CardBody, CardHeader } from "./ui/card";
 import { Field, Input, Select, Textarea } from "./ui/form";
+import { useRequired } from "./ui/required";
 import { T } from "./t";
 
 interface Widget { id: string; name: string; key: string; origins: string[]; language: string; active: boolean }
@@ -19,8 +20,10 @@ export function WidgetsPanel({ canEdit, widgets }: { canEdit: boolean; widgets: 
   const [error, setError] = useState("");
   const snippet = (key: string) => `<script src="${typeof window === "undefined" ? "" : window.location.origin}/widget.js" data-key="${key}" async></script>`;
 
+  const req = useRequired([["Name", !name.trim()]]);
   async function create(e: FormEvent) {
     e.preventDefault();
+    if (!req.ok()) return;
     setBusy(true); setError("");
     const res = await fetch("/api/widgets", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, language, origins: sites.split(/[\s,]+/).filter(Boolean) }) });
     const b = await res.json().catch(() => ({}));
@@ -47,7 +50,7 @@ export function WidgetsPanel({ canEdit, widgets }: { canEdit: boolean; widgets: 
               <Field label="Name"><Input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} required /></Field>
               <Field label="Language"><Select value={language} onChange={(e) => setLanguage(e.target.value)}><option value="en-hi"><T>Hindi + English</T></option><option value="hi"><T>Hindi</T></option><option value="en"><T>English</T></option></Select></Field>
               <div className="md:col-span-2"><Field label="Sites allowed to show it" hint="One per line, like https://www.example.com (https only, no page path). Use https://localhost:3000 style only for testing."><Textarea rows={3} value={sites} onChange={(e) => setSites(e.target.value)} required /></Field></div>
-              <div><Button type="submit" disabled={busy || !name.trim()}>{busy ? "Creating…" : "Create widget"}</Button></div>
+              {req.note}<div><Button type="submit" disabled={busy}>{busy ? "Creating…" : "Create widget"}</Button></div>
             </form>
             {error && <p role="alert" className="mt-3 text-sm text-danger"><T>{error}</T></p>}
           </CardBody>

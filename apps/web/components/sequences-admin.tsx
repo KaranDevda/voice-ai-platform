@@ -5,6 +5,7 @@ import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Card, CardBody, CardHeader } from "./ui/card";
 import { Field, Input, Textarea } from "./ui/form";
+import { useRequired } from "./ui/required";
 import { titleCase } from "@/lib/utils";
 import { T, Tf } from "./t";
 
@@ -33,8 +34,10 @@ export function SequencesAdmin({ sequences }: { sequences: Sequence[] }) {
   const [note, setNote] = useState("");
   const setStep = (i: number, p: Partial<Step>) => setSteps((s) => s.map((x, j) => (j === i ? { ...x, ...p } : x)));
 
+  const req = useRequired([["Sequence name", !name.trim()], ["Message text for every step", steps.some((s) => !s.body.trim())]]);
   async function create(e: FormEvent) {
     e.preventDefault();
+    if (!req.ok()) return;
     setBusy(true); setError("");
     const res = await fetch("/api/sequences", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, steps }) });
     setBusy(false);
@@ -73,7 +76,7 @@ export function SequencesAdmin({ sequences }: { sequences: Sequence[] }) {
             ))}
             <div className="flex gap-2">
               {steps.length < 10 && <Button type="button" variant="outline" onClick={() => setSteps((x) => [...x, { delayMin: 1440, body: "" }])}>Add a step</Button>}
-              <Button type="submit" disabled={busy || !name.trim() || steps.some((s) => !s.body.trim())}>{busy ? "Creating…" : "Create sequence"}</Button>
+              {req.note}<Button type="submit" disabled={busy}>{busy ? "Creating…" : "Create sequence"}</Button>
             </div>
           </form>
           {error && <p role="alert" className="mt-3 text-sm text-danger"><T>{error}</T></p>}

@@ -5,6 +5,7 @@ import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Card, CardBody, CardHeader } from "./ui/card";
 import { Field, Input, Select } from "./ui/form";
+import { useRequired } from "./ui/required";
 import { Table, Td, Th, Tr } from "./ui/table";
 import { PostButton } from "./post-button";
 import { HinglishPanel } from "./hinglish-panel";
@@ -56,7 +57,9 @@ function VoiceRow({ p }: { p: Profile }) {
   const [error, setError] = useState("");
   const donor = [p.donorFirst, p.donorLast].filter(Boolean).join(" ") || p.donorEmail;
 
+  const req = useRequired([["Name", !label.trim()]]);
   async function save() {
+    if (!req.ok()) return;
     setBusy(true); setError("");
     const res = await fetch(`/api/voices/${p.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ label, gender, speed, pitch }) });
     setBusy(false);
@@ -111,7 +114,7 @@ function VoiceRow({ p }: { p: Profile }) {
         <Td className="text-end whitespace-nowrap">
           <Button size="sm" variant="outline" onClick={() => { setSpeed(1); setPitch(0); }} disabled={speed === 1 && pitch === 0}>Reset</Button>{" "}
           <Button size="sm" variant="outline" onClick={() => void preview()} disabled={previewing}>{previewing ? "Playing…" : "Preview"}</Button>{" "}
-          <Button size="sm" onClick={() => void save()} disabled={busy || !label.trim()}>Save</Button>{" "}
+          {req.note}<Button size="sm" onClick={() => void save()} disabled={busy}>Save</Button>{" "}
           <Button size="sm" variant="outline" onClick={() => { setEditing(false); setLabel(p.label); setGender(p.gender); setSpeed(p.speed); setPitch(p.pitch); setError(""); }}>Cancel</Button>
         </Td>
       </Tr>
