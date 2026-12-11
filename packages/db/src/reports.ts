@@ -5,9 +5,10 @@ import { writeAudit } from "./audit";
 import { type LeadFilters } from "./lead-filters";
 import { callLogs, leads, smsMessages, users } from "./schema";
 
-const csvCell = (value: unknown) => {
-  let text = value == null ? "" : String(value);
-  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+export const csvCell = (value: unknown) => {
+  let text = value instanceof Date ? value.toISOString() : value == null ? "" : String(value);
+  // A real phone number (+ and digits) is safe in a spreadsheet; anything else starting with = + - @ could be a formula.
+  if (/^[=+\-@\t\r]/.test(text) && !/^\+\d[\d ()-]{5,}$/.test(text)) text = `'${text}`;
   return `"${text.replace(/"/g, '""')}"`;
 };
 const encoder = new TextEncoder();
