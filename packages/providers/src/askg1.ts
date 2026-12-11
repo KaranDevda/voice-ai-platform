@@ -1,4 +1,5 @@
 import { ProviderError, type ChatMessage, type LlmAdapter } from "./types";
+import { stripThinking } from "./strip-thinking";
 
 export interface AskG1Config {
   /** Caps the length of a reply. Spoken answers should be short. */
@@ -90,15 +91,16 @@ export function createAskG1(config: AskG1Config): LlmAdapter {
     }
   }
 
+  const cleanChat: LlmAdapter["chat"] = (a) => stripThinking(chat(a));
   return {
-    chat,
+    chat: cleanChat,
     respond({ transcript, leadContext, knowledge, signal }) {
       const system = [
         "You are a phone assistant. Answer briefly and only from the knowledge provided.",
         knowledge.length ? `Knowledge:\n${knowledge.join("\n---\n")}` : "",
         Object.keys(leadContext).length ? `Caller context: ${JSON.stringify(leadContext)}` : "",
       ].filter(Boolean).join("\n\n");
-      return chat({ messages: [{ role: "system", content: system }, { role: "user", content: transcript }], signal });
+      return cleanChat({ messages: [{ role: "system", content: system }, { role: "user", content: transcript }], signal });
     },
   };
 }
