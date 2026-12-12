@@ -124,6 +124,9 @@ describe("booking: intent, goodbye and today's note", () => {
   it("says one short goodbye in the caller's language", () => {
     for (const t of ["thank you", "Okay, thanks. Bye!", "धन्यवाद", "ठीक है, धन्यवाद", "shukriya ji", "take care"]) expect(isClosing(t)).toBe(true);
     for (const t of ["thanks, what about the Starter plan?", "धन्यवाद, और Starter plan?"]) expect(isClosing(t)).toBe(false);
+    // speech-to-text noise after a Hindi thank-you is still a goodbye; a real follow-up question is not
+    for (const t of ["धन्यवाद, धन्यवाद, यूज़र, बिल्ट।", "धन्यवाद बिल्ट", "shukriya ji bilt"]) expect(isClosing(t)).toBe(true);
+    for (const t of ["धन्यवाद, कॉल कितने दिन सेव रहती है", "धन्यवाद और Starter plan का price बताइए जी अभी"]) expect(isClosing(t)).toBe(false);
     expect(goodbyeFor("धन्यवाद", "en-hi")).toBe("धन्यवाद! हमारी team जल्दी ही आपको call करेगी। आपका दिन शुभ हो।");
     expect(goodbyeFor("thank you", "en")).toBe("You're welcome! Our team will call you soon to take this forward. Have a great day.");
   });

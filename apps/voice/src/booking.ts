@@ -464,7 +464,12 @@ export function todayNote(now: Date = new Date()): string {
 const CLOSING_EN = /^(?:(?:ok(?:ay)?|alright|great|perfect|cool|fine)[,!.\s]+)?(?:thanks?(?: a lot| so much)?|thank you(?: so much| very much)?|bye|goodbye|good bye|take care|that'?s all|that is all|have a (?:good|nice|great) day)(?:[,!.\s]+(?:thanks?|thank you|bye|goodbye|take care|that'?s all|have a (?:good|nice|great) day))*[\s.!]*$/i;
 const CLOSING_LATIN = /^(?:(?:ok(?:ay)?|theek hai|thik hai|accha|achha)[,!.\s]+)?(?:dhanyavaad|dhanyavad|dhanyawad|shukriya|thanks?|thank you|bye|alvida)(?:[,!.\s]+(?:ji|bye|dhanyavaad|shukriya))*[\s.!]*$/i;
 const CLOSING_HI = /^(?:(?:ठीक है|अच्छा|ओके|बढ़िया)[,।!\s]+)?(?:धन्यवाद|शुक्रिया|थैंक यू|थैंक्यू|थैंक्स|बाय|अलविदा|टेक केयर)(?:[,।!\s]+(?:जी|बाय|धन्यवाद|शुक्रिया|टेक केयर))*[\s।.!]*$/u;
-export const isClosing = (text: string) => { const t = text.trim(); return !!t && (CLOSING_EN.test(t) || CLOSING_LATIN.test(t) || CLOSING_HI.test(t)); };
+// Speech-to-text often tacks junk words onto a Hindi thank-you ("धन्यवाद, धन्यवाद, यूज़र, बिल्ट"). A short line that STARTS with a Hindi thank-you / bye and
+// is not a question is still a goodbye, so it must not go to the model (which answered with an unrelated recording line).
+const HI_OPENER = /^(?:(?:ठीक है|अच्छा|ओके|बढ़िया)[,।!\s]+)?(?:धन्यवाद|शुक्रिया|थैंक यू|थैंक्यू|थैंक्स|बाय|अलविदा|dhanyavaad|dhanyavad|dhanyawad|shukriya)(?![\p{L}\p{N}])/iu;
+const QUESTIONISH = /[?？]|\b(?:kya|kaise|kitna|kab|kyun|what|how|when|why|which|who)\b|क्या|कैसे|कितना|कितने|कब|क्यों|कौन|कहाँ|कहां/iu;
+const looksLikeThanksWithNoise = (t: string) => HI_OPENER.test(t) && !QUESTIONISH.test(t) && t.split(/\s+/).length <= 6;
+export const isClosing = (text: string) => { const t = text.trim(); return !!t && (CLOSING_EN.test(t) || CLOSING_LATIN.test(t) || CLOSING_HI.test(t) || looksLikeThanksWithNoise(t)); };
 
 /** One short goodbye in the caller's language (never repeated filler lines). */
 export function goodbyeFor(text: string, session: CallLanguage, previous?: string, repeat = false): string {
