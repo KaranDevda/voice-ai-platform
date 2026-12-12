@@ -22,6 +22,7 @@ Details of the live pipeline, its speed and its settings are in [docs/VOICE_PIPE
 
 - **AI calls:** live English, Hindi and Hinglish conversations, answers grounded in the company knowledge base. With no knowledge base on a call, the AI never quotes a price; it says the team will confirm.
 - **Booking:** the AI books a callback or demo (name, day, time, one question at a time, India time, Hindi and Hinglish times understood). Bookings are saved, the lead is marked callback requested, admins and managers are e-mailed, and they show on Call logs.
+- **Google Calendar:** an admin connects the calendar in Settings. The AI then offers only free times inside working hours, adds each booking as an event (inviting the caller by e-mail when known), removes the event if the caller changes their mind, and can text a reminder before the callback. Setup: [docs/CALENDAR.md](docs/CALENDAR.md).
 - **Follow-up:** an automatic WhatsApp or SMS written from each call (off by default, safe-text checks, 24 h limit, Settings switch), plus text sequences and call-back by outcome.
 - **Leads and contacts:** type contacts or upload a CSV (column guide, sample file, preview, tag chips), filters by last call outcome, CRM sync with HubSpot, Salesforce, Zoho and Dynamics.
 - **Exports:** calls, contacts, billing and SMS as CSV, also on a schedule. The calls export is newest first, with ISO `started_at`, an India-time `started_at_ist` column, clean phone numbers and the agent e-mail; spreadsheet formulas are neutralised.

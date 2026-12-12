@@ -26,6 +26,7 @@ import { speakerNote, type Gender } from "./gender";
 import { Conversation, primeAck, type ServerEvent, type TtsEngine } from "./pipeline";
 import { ackFor } from "./ack";
 import { BookingFlow, todayNote, type Booking } from "./booking";
+import { googleClientFromEnv, openAvailability, syncBookingToCalendar, type OrgAvailability } from "./calendar";
 import { FALLBACK, FALLBACK_HI, GREETING, GREETING_HI, GREETING_HINGLISH, systemPromptFor, voiceRulesFor } from "./prompt";
 
 // Paths are relative to this file, never to the folder the service was started from: starting it from the wrong folder used to run it
@@ -382,15 +383,17 @@ interface StartParams { voice: string; language: "en" | "hi" | "en-hi"; greeting
  * A booking the caller confirmed: saved for the organisation (when this is a real signed-in session), the lead marked
  * "callback requested", the team e-mailed, and the page told. Practice calls without an organisation are only logged.
  */
-async function storeBooking(b: Booking, c: { claims: VoiceTokenClaims; user: AuthUser | null; leadId?: string; callId: string; tag: string; say: Say }) {
+async function storeBooking(b: Booking, c: { claims: VoiceTokenClaims; user: AuthUser | null; leadId?: string; callId: string; tag: string; say: Say; availability?: OrgAvailability | null }) {
   const when = b.at.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" });
   console.log(`[${c.tag}] booking ${b.changed ? "changed" : "made"}: ${b.name}, ${when} (India time)`);
   if (!env("DATABASE_URL") || !c.user) { c.say({ type: "notice", message: `Callback noted for ${b.name}, ${when}. (Practice call without an organisation: not saved.)` }); return; }
   try {
     const saved = await saveCallBooking(getDb(), c.claims.org, { callerName: b.name, scheduledFor: b.at, language: b.language, leadId: c.leadId ?? null, callId: c.callId, bookedByUserId: c.user.id, replacesEarlier: b.changed });
-    c.say({ type: "notice", message: `Callback booked for ${b.name}, ${when} (India time). Saved, and the team will be told.` });
+    // The booking is saved first; the calendar is a bonus that can fail without losing it (see calendar.ts).
+    const cal = await syncBookingToCalendar(getDb(), c.claims.org, googleClientFromEnv(env), { bookingId: saved.id, name: b.name, at: b.at, language: b.language, phone: saved.leadPhone, email: saved.leadEmail, cancelledEventIds: saved.cancelledEventIds }, c.availability);
+    c.say({ type: "notice", message: `Callback booked for ${b.name}, ${when} (India time). Saved${cal ? ", added to the calendar" : ""}, and the team will be told.` });
     const smtp = smtpFromEnv();
-    if (smtp) for (const to of saved.notify) await sendEmail(smtp, { to, subject: `Callback booked: ${b.name}, ${when}`, text: `${b.name} asked for a call back on ${when} (India time) during an AI call${saved.leadName ? ` (lead: ${saved.leadName})` : ""}.\n\nThe caller heard: "${b.confirmation}"\n\nPlease confirm with a meeting link.` }).catch((e) => console.error("booking e-mail failed:", e instanceof Error ? e.message : e));
+    if (smtp) for (const to of saved.notify) await sendEmail(smtp, { to, subject: `Callback booked: ${b.name}, ${when}`, text: `${b.name} asked for a call back on ${when} (India time) during an AI call${saved.leadName ? ` (lead: ${saved.leadName})` : ""}.\n\nThe caller heard: "${b.confirmation}"${cal?.link ? `\n\nCalendar event: ${cal.link}${cal.clash ? "\nWarning: it overlaps another event in the calendar." : ""}` : ""}\n\nPlease confirm with a meeting link.` }).catch((e) => console.error("booking e-mail failed:", e instanceof Error ? e.message : e));
   } catch (e) {
     console.error(`[${c.tag}] booking could not be saved:`, e instanceof Error ? e.message : e);
     c.say({ type: "notice", message: "The booking could not be saved. Please note it down." });
@@ -490,7 +493,9 @@ async function buildSession(
   warmUp(model, systemPrompt);
   const callId = o.callId ?? randomUUID();
   // Callbacks and demos are booked by a small state machine (name, then day, then time; one confirmation), saved, and the team told.
-  const booking = new BookingFlow({ language: p.language, onBooked: (b) => void storeBooking(b, { claims, user, leadId: p.leadId, callId, tag, say: io.send }) });
+  // With Google Calendar connected, only free times inside working hours are accepted; the busy list loads in the background, so the call never waits on it.
+  const availability = user && env("DATABASE_URL") ? await openAvailability(getDb(), claims.org, googleClientFromEnv(env)).catch(() => null) : null;
+  const booking = new BookingFlow({ language: p.language, availability: availability ?? undefined, onBooked: (b) => void storeBooking(b, { claims, user, leadId: p.leadId, callId, tag, say: io.send, availability }) });
   const convo = new Conversation({
     holdUnfinishedMs: Number(env("TURN_HOLD_MS") ?? 350), // give an unfinished English, Hindi, or Hinglish clause a short chance to continue
     stt: sttFor(p.listen, p.language, (l) => console.log(`[${tag}] ${l}`)),

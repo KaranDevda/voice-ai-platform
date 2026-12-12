@@ -1,3 +1,4 @@
+import type { SlotCheck } from "@voiceai/providers";
 import { detectCallerLanguage } from "./language";
 
 /**
@@ -35,6 +36,16 @@ export interface BookingOptions {
   now?: () => Date;
   /** Called once per confirmed booking (and again after a change), to save it and tell the team. */
   onBooked?: (b: Booking) => void;
+  /**
+   * The organisation's calendar, when one is connected: a time that is busy or outside working hours is not accepted, and the next free times
+   * are offered instead. It must answer at once (it reads a list loaded before the call), so the flow never waits on the network.
+   */
+  availability?: Availability;
+}
+export interface Availability {
+  check(at: Date): SlotCheck;
+  /** The next free slots at or after `from`, soonest first. */
+  suggest(from: Date, count: number): Date[];
 }
 
 const IST_MS = 330 * 60_000;
@@ -292,6 +303,18 @@ const LINES = {
       ? `Just to check: ${real.split(", ")[1]} is a ${formatDay(date, "en").split(",")[0]}, not a ${WEEKDAYS_EN[said]![0]!.toUpperCase()}${WEEKDAYS_EN[said]!.slice(1)}. Shall I keep ${real}?`
       : `एक बात: ${real.split(" ").slice(1).join(" ")} को ${WEEKDAYS_HI[weekdayOf(date)]} है, ${WEEKDAYS_HI[said]} नहीं। क्या ${real} रख दूँ?`;
   },
+  slotTaken: (reason: "busy" | "closed", alts: Array<{ date: string; minutes: number }>, sameDate: string, l: ReplyLanguage) => {
+    const say = (a: { date: string; minutes: number }) => {
+      const t = formatTime(a.minutes, l === "hi" ? "hi" : "en");
+      if (a.date === sameDate) return t;
+      return l === "hi" ? `${formatDay(a.date, "hi")} को ${t}` : `${formatDay(a.date, "en")} at ${t}`;
+    };
+    const list = alts.map(say);
+    const both = list.length > 1 ? (l === "en" ? `${list[0]} or ${list[1]}` : `${list[0]} या ${list[1]}`) : list[0]!;
+    if (l === "en") return `${reason === "busy" ? "Sorry, that time is already taken." : "Sorry, we don't take calls at that time."} I can do ${both}. Which works for you?`;
+    if (l === "hi") return `${reason === "busy" ? "माफ़ कीजिए, उस समय पहले से कोई booking है।" : "माफ़ कीजिए, उस समय हम call नहीं करते।"} ${both} हो सकता है। आपको कौन सा ठीक रहेगा?`;
+    return `${reason === "busy" ? "Sorry, उस time पर पहले से कोई booking है।" : "Sorry, उस time पर हम call नहीं करते।"} ${both} हो सकता है। आपको कौन सा ठीक रहेगा?`;
+  },
   confirm: (b: { name: string; date: string; minutes: number }, l: ReplyLanguage) => {
     const day = formatDay(b.date, l === "hinglish" ? "en" : l).replace(",", "");
     const time = formatTime(b.minutes, l === "hinglish" ? "en" : l);
@@ -414,6 +437,18 @@ export class BookingFlow {
       return this.question(missing, l, false);
     }
 
+    // A connected calendar decides: only a free time inside working hours is accepted. Otherwise the next free times are offered.
+    if (this.o.availability) {
+      const wanted = istInstant(this.date!, `${pad(Math.floor(this.minutes! / 60))}:${pad(this.minutes! % 60)}`);
+      const verdict = this.o.availability.check(wanted);
+      if (!verdict.ok && verdict.reason !== "past") {
+        const alts = this.o.availability.suggest(wanted, 2).map((a) => istNow(a));
+        this.minutes = undefined;
+        this.asked = "time";
+        if (!alts.length) { const stay = this.stage; this.reset(); if (stay === "confirmed") this.stage = "confirmed"; return LINES.giveUp[l]; }
+        return LINES.slotTaken(verdict.reason, alts, this.date!, l);
+      }
+    }
     this.stage = "confirmed";
     this.asked = null;
     this.misses = 0;

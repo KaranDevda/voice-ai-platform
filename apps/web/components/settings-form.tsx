@@ -36,6 +36,12 @@ export function SettingsForm({ settings, dataRetentionDays, recordingRetentionDa
           autoReply: f.get("smsAutoReply") === "on", callFollowUp: f.get("callFollowUp") === "on",
           followUpChannel: str("followUpChannel") === "sms" ? "sms" : "whatsapp", followUpTemplate: str("followUpTemplate").trim(),
         },
+        calendar: {
+          workStart: str("calWorkStart"), workEnd: str("calWorkEnd"),
+          days: [1, 2, 3, 4, 5, 6, 0].filter((d) => f.get(`calDay${d}`) === "on"),
+          slotMinutes: Number(str("calSlotMinutes")), calendarId: str("calendarId").trim() || "primary",
+          inviteCaller: f.get("calInvite") === "on", reminder: f.get("calReminder") === "on", reminderMinutes: Number(str("calReminderMinutes")),
+        },
         billing: {
           enabled: f.get("billingEnabled") === "on", enforce: f.get("billingEnforce") === "on",
           callPerMinPaise: Math.round(Number(str("callPerMinPaise")) || 0), smsPaise: Math.round(Number(str("smsPaise")) || 0),
@@ -125,6 +131,27 @@ export function SettingsForm({ settings, dataRetentionDays, recordingRetentionDa
           <CardHeader title="Verification (KYC)" description="Your verification level is on the KYC page." />
           <CardBody className="grid gap-4">
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="requireKyc" className={check} defaultChecked={settings.compliance.requireKyc} /> <T>Require KYC before campaigns, texts and follow-ups can run</T></label>
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardHeader title="Calendar bookings" description="Used when Google Calendar is connected (card above)" />
+          <CardBody className="grid gap-4">
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Field label="Working hours start"><Input type="time" name="calWorkStart" defaultValue={settings.calendar.workStart} /></Field>
+              <Field label="Working hours end"><Input type="time" name="calWorkEnd" defaultValue={settings.calendar.workEnd} /></Field>
+              <Field label="Slot length"><select name="calSlotMinutes" defaultValue={settings.calendar.slotMinutes} className="h-9 rounded-md border border-input bg-background px-2 text-sm">{[15, 30, 45, 60].map((m) => <option key={m} value={m}>{m} min</option>)}</select></Field>
+            </div>
+            <div className="flex flex-wrap gap-4 text-sm">
+              {([[1, "Mon"], [2, "Tue"], [3, "Wed"], [4, "Thu"], [5, "Fri"], [6, "Sat"], [0, "Sun"]] as const).map(([d, n]) => (
+                <label key={d} className="flex items-center gap-1.5"><input type="checkbox" name={`calDay${d}`} className={check} defaultChecked={settings.calendar.days.includes(d)} /> {n}</label>
+              ))}
+            </div>
+            <Field label="Calendar to use" hint="primary = the connected account's main calendar"><Input name="calendarId" defaultValue={settings.calendar.calendarId} placeholder="primary" /></Field>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="calInvite" className={check} defaultChecked={settings.calendar.inviteCaller} /> <T>Invite the caller by e-mail when we have their address</T></label>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="calReminder" className={check} defaultChecked={settings.calendar.reminder} /> <T>Send the caller a reminder before the callback (uses the follow-up channel above)</T></label>
+            <Field label="Reminder lead time (minutes)"><Input type="number" name="calReminderMinutes" min={15} max={1440} defaultValue={settings.calendar.reminderMinutes} /></Field>
+            <p className="text-xs text-muted-foreground"><T>Times are India time. The AI only offers slots inside these hours that are free in the calendar.</T></p>
           </CardBody>
         </Card>
 

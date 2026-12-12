@@ -1,5 +1,7 @@
 # Plan: Google Calendar sync for AI bookings (12 Dec 2026)
 
+Status: built on 12 Dec 2026. See [CALENDAR.md](CALENDAR.md) for how it works and how to set it up. This page is the original plan.
+
 ## Today
 The voice agent collects name, day and time (apps/voice/src/booking.ts) and saves it in call_bookings (status requested/confirmed/done/cancelled).
 It e-mails admins/managers and shows the booking on Call logs. No calendar, no free-slot check, no invite, no reminder.

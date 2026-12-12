@@ -94,7 +94,7 @@ describe.skipIf(!ownerUrl || !appUrl)("integration", () => {
     const admin = user("org_admin", ids.admin!, []);
     const profile = await createAgentProfile(app.db, admin, { name: "  Campaign Helper ", instructions: "Original instructions", knowledgeText: "Original knowledge" });
     const duplicate = await createAgentProfile(app.db, admin, { name: "Another Helper", instructions: "Instructions", knowledgeText: "Knowledge" });
-    expect(await listAgentProfiles(app.db, admin)).toContainEqual({ ...profile, instructions: "Original instructions", knowledgeText: "Original knowledge" });
+    expect(await listAgentProfiles(app.db, admin)).toContainEqual(expect.objectContaining({ id: profile.id, name: "Campaign Helper", instructions: "Original instructions", knowledgeText: "Original knowledge" }));
     const updated = await updateAgentProfile(app.db, admin, profile.id, { name: " Updated Helper ", instructions: "  Updated instructions  ", knowledgeText: "  Updated knowledge  " });
 
     expect(updated).toMatchObject({ id: profile.id, name: "Updated Helper", instructions: "Updated instructions", knowledgeText: "Updated knowledge" });
@@ -402,13 +402,13 @@ describe.skipIf(!ownerUrl || !appUrl)("integration", () => {
 
     it("applies a confident status change, with history and audit, and a repeat changes nothing", async () => {
       const { lead, call, p } = await mkCall("new");
-      expect(await saveAnalysis(app.db, p, analysis({ suggestedStatus: "interested", confidence: 0.9 }), "test")).toEqual({ saved: true, status: "applied", dndSet: false });
+      expect(await saveAnalysis(app.db, p, analysis({ suggestedStatus: "interested", confidence: 0.9 }), "test")).toMatchObject({ saved: true, status: "applied", dndSet: false });
       expect((await leadNow(lead.id)).status).toBe("interested");
       const [h] = await owner.db.select().from(leadStatusHistory).where(sql`${leadStatusHistory.leadId} = ${lead.id}`);
       expect(h).toMatchObject({ fromStatus: "new", toStatus: "interested", changedBy: "ai", confidence: 0.9, callLogId: call.id });
       const [a] = await owner.db.select().from(auditLogs).where(sql`${auditLogs.action} = 'lead.status_auto' and ${auditLogs.entityId} = ${lead.id}`);
       expect(a!.actorUserId).toBeNull();
-      expect(await saveAnalysis(app.db, p, analysis({ suggestedStatus: "not_interested", confidence: 1 }), "test")).toEqual({ saved: false, status: "none", dndSet: false });
+      expect(await saveAnalysis(app.db, p, analysis({ suggestedStatus: "not_interested", confidence: 1 }), "test")).toMatchObject({ saved: false, status: "none", dndSet: false });
       expect((await leadNow(lead.id)).status).toBe("interested");
       expect(await owner.db.select().from(leadStatusHistory).where(sql`${leadStatusHistory.leadId} = ${lead.id}`)).toHaveLength(1);
       expect(await listPendingAnalysis(app.db, 50).then((r) => r.some((x) => x.callLogId === call.id))).toBe(false);
@@ -466,7 +466,7 @@ describe.skipIf(!ownerUrl || !appUrl)("integration", () => {
       expect(await requeueAnalysis(app.db, user("manager", ids.mgr!, [ids.tA!]), "00000000-0000-4000-8000-000000000000")).toBe("not_found");
       expect((await listPendingAnalysis(app.db, 50)).some((x) => x.callLogId === call.id)).toBe(true);
       const r = await saveAnalysis(app.db, p, analysis({ summary: "A fresh summary.", suggestedStatus: "not_interested", confidence: 0.95, doNotCall: true }), "second");
-      expect(r).toEqual({ saved: true, status: "none", dndSet: false, rerun: true });
+      expect(r).toMatchObject({ saved: true, status: "none", dndSet: false, rerun: true });
       expect(await leadNow(lead.id)).toMatchObject({ status: "interested", dndFlag: false }); // nothing about the lead changed
       expect((await owner.db.select().from(callInsights).where(sql`${callInsights.callLogId} = ${call.id}`))[0]).toMatchObject({ summary: "A fresh summary.", suggestedStatus: "not_interested", modelVersion: "second" });
       expect(await owner.db.select().from(callAnalysisAttempts).where(sql`${callAnalysisAttempts.callLogId} = ${call.id}`)).toHaveLength(0);

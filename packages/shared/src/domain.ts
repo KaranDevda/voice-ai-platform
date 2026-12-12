@@ -113,6 +113,24 @@ export const orgSettingsSchema = z.object({
     followUpChannel: z.enum(["whatsapp", "sms"]).default("whatsapp"),
     followUpTemplate: z.string().regex(/^[a-z0-9_]{0,200}$/, "lowercase letters, digits and _ only").default(""),
   }).prefault({}),
+  /**
+   * Booking calendar (India time). With Google Calendar connected, the AI only offers times that are free in the working hours below, and each
+   * booking becomes an event. The reminder works without Google too: it texts the caller shortly before a booking.
+   */
+  calendar: z.object({
+    workStart: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).default("10:00"),
+    workEnd: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).default("18:00"),
+    /** 0 = Sunday ... 6 = Saturday. */
+    days: z.array(z.number().int().min(0).max(6)).min(1).max(7).default([1, 2, 3, 4, 5, 6]),
+    slotMinutes: z.union([z.literal(15), z.literal(30), z.literal(45), z.literal(60)]).default(30),
+    /** "primary" is the connected account's main calendar; otherwise the calendar's address. */
+    calendarId: z.string().trim().min(1).max(200).default("primary"),
+    /** Send the caller a Google invitation when their e-mail is known. */
+    inviteCaller: z.boolean().default(true),
+    /** Text the caller (WhatsApp or SMS, as chosen under Texts) before the booking. Never to Do Not Disturb or no-consent leads. */
+    reminder: z.boolean().default(false),
+    reminderMinutes: z.number().int().min(15).max(1440).default(60),
+  }).refine((c) => c.workStart < c.workEnd, { message: "closing time must be after opening time", path: ["workEnd"] }).prefault({}),
   /** With this on, campaigns, texts and follow-up sequences need the organisation to have passed KYC (basic or business). Off by default. */
   compliance: z.object({ requireKyc: z.boolean().default(false) }).prefault({}),
   /** The phone line: who a call is handed to, and the optional touch-tone menu callers hear first (press 1 for ..., press 2 for ...). */

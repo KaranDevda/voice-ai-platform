@@ -35,13 +35,14 @@ export default async function CallsPage({ searchParams }: { searchParams: Promis
         <Card className="mb-6">
           <CardHeader title="Callbacks booked by the AI" description="The caller's name and the day and time they chose (India time). The team confirms each with a meeting link." />
           <Table>
-            <thead><tr><Th>Caller</Th><Th>When</Th><Th>Language</Th><Th>Status</Th><Th>Booked</Th></tr></thead>
+            <thead><tr><Th>Caller</Th><Th>When</Th><Th>Language</Th><Th>Status</Th><Th>Calendar</Th><Th>Booked</Th></tr></thead>
             <tbody>{bookings.map((b) => (
               <Tr key={b.id}>
                 <Td className="font-medium">{b.callerName}</Td>
                 <Td>{new Intl.DateTimeFormat("en-IN", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" }).format(b.scheduledFor)}</Td>
                 <Td>{b.language === "hi" ? "Hindi" : b.language === "hinglish" ? "Hinglish" : "English"}</Td>
                 <Td><Badge tone={b.status === "cancelled" ? "neutral" : b.status === "done" ? "success" : "warning"}>{titleCase(b.status)}</Badge></Td>
+                <Td>{b.calendarStatus === "created" ? (b.calendarLink ? <a href={b.calendarLink} target="_blank" rel="noreferrer" className="underline">In calendar</a> : "In calendar") : b.calendarStatus === "failed" ? <Badge tone="danger">Not added</Badge> : b.calendarStatus === "cancelled" ? "Removed" : <span className="text-muted-foreground">-</span>}</Td>
                 <Td className="text-muted-foreground">{formatDateTime(b.createdAt, lang)}</Td>
               </Tr>
             ))}</tbody>
