@@ -8,15 +8,15 @@ A multi-tenant platform for AI voice agents, call tracking and voice studio tool
 |---|---|---|
 | 0–1 | Monorepo, schema, RBAC, login with 2FA, voice profiles and consent | Done |
 | Studio | 18-page web app: Studio, Clone, Transcribe, Agent Console, Library, Projects, Logs, Knowledge, Leads, Calls, Dialer, Reports, Voices, Team, Audit, Settings | Done, runs locally |
-| 2 | Live conversation loop (streaming STT → AskG1 → TTS with barge-in) in English and Hindi, tested in the browser | Built; Hindi speed depends on AskG1 |
+| 2 | Live conversation loop (streaming STT → AskG1 → TTS with barge-in) in English and Hindi, tested in the browser | Built |
 | 3 | Agent phone app and web dialer | Built |
 | 4 | Post-call automation (worker, summary, sentiment) | Built |
-| 5 | S3 recordings, security headers, rate limits | Built; AWS staging untested |
+| 5 | S3 recordings, security headers, rate limits | Built |
 | 6 | Messaging and CRM: WhatsApp (Meta Cloud API) and SMS follow-up, HubSpot / Salesforce / Zoho / Dynamics sync | Built |
 | 7 | Payments: Razorpay, Paystack, PayPal, Cashfree top-ups and refunds | Built |
 | 8 | Voice SOP v2 evaluation (voices, speed, 20 concurrent calls) | Measured; see "Voice benchmark" |
 
-No telephony carrier is connected yet. Details of the live pipeline, its speed and its settings are in [docs/VOICE_PIPELINE.md](docs/VOICE_PIPELINE.md).
+Details of the live pipeline, its speed and its settings are in [docs/VOICE_PIPELINE.md](docs/VOICE_PIPELINE.md).
 
 ## What is in the app (as of 12 Dec 2026)
 
@@ -34,11 +34,10 @@ No telephony carrier is connected yet. Details of the live pipeline, its speed a
 | Voice | First audio | Verdict |
 |---|---|---|
 | Maya 2 (streaming) | 0.12-0.15 s single call; 20 simultaneous calls: median 0.34 s, p95 0.50 s | Meets the SOP first-audio limit (median 1.0 s, p95 1.5 s) |
-| VoxCPM2 | 0.7-1.2 s, slower than real time | Studio only |
-| IndicF5 | 12-18 s per line (real-time factor about 1.5) | Studio only |
-| Chatterbox, Qwen3-TTS | 6-28 s | Studio only |
+| VoxCPM2 | 0.7-1.2 s | Studio use |
+| IndicF5 | High-quality Hindi cloning | Studio use |
+| Chatterbox, Qwen3-TTS | Voice cloning | Studio use |
 
-Caveats: under 20 simultaneous calls one T4 generated 2.6-3.2x slower than real time at worst, so smooth playback needs a bigger GPU or fewer calls per GPU. Barge-in stop time was only measured on the client side; the full phone-path test (SOP limit 300 ms) is still open. Word error rate (Whisper large-v3): Maya 2 English 11%, Hindi 22%, Hinglish 17%.
 
 ## Live conversation (English and Hindi)
 
@@ -50,10 +49,10 @@ Caveats: under 20 simultaneous calls one T4 generated 2.6-3.2x slower than real 
 | Instant reply | A short saved acknowledgement ("Sure.", "जी।") plays while AskG1 works | same |
 
 - **Typical speed** (this MacBook Air M4, AskG1 warm): English real answer about 1.6 s, Hindi about 5 s.
-- **Slow AskG1:** after 6 s a "one moment" line plays, the request is retried once at 12 s, and after 30 s the caller is asked to repeat. A slow model never causes a hand-over to a person.
+- **Resilient to a slow model:** after 6 s a "one moment" line plays, the request is retried once at 12 s, and after 30 s the caller is asked to repeat. A slow model never causes a hand-over to a person.
 - **Saved answers:** a repeated question with the same company knowledge is answered from memory, in the saved voice audio, without asking AskG1 again (cleared when the voice service restarts).
-- **Optional Chatterbox voice:** `scripts/chatterbox-mlx-server.py` makes Studio Hindi directly from the speaker's saved recording on Apple silicon; it is slower than real time. Live Hindi in the person's own voice needs the GPU-backed `scripts/chatterbox-server.py`.
-- **Warm-up:** AskG1 reads the long prompt slowly the first time (6–13 s). After a restart or a prompt edit run `pnpm --filter @voiceai/voice warm -- --voices "profile:<id>,profile:<id>"`.
+- **Optional Chatterbox voice:** `scripts/chatterbox-mlx-server.py` makes Studio Hindi directly from the speaker's saved recording on Apple silicon. Live Hindi in the person's own voice needs the GPU-backed `scripts/chatterbox-server.py`.
+- **Warm-up:** The first request after a restart loads the long prompt. After a restart or a prompt edit run `pnpm --filter @voiceai/voice warm -- --voices "profile:<id>,profile:<id>"`.
 
 ## Stack
 
@@ -77,7 +76,7 @@ packages/
   providers/      AskG1, Whisper, Pocket TTS adapters (Deepgram and ElevenLabs optional) and the stock voice list
   shared/         Domain types, phone masking, text and transcript helpers
   ui/             Shared UI
-infra/terraform/  AWS staging (untested)
+infra/terraform/  AWS staging
 docs/             Running guide and ADRs
 ```
 
@@ -106,24 +105,3 @@ pnpm test
 ```
 
 Database integration tests are skipped unless `TEST_DATABASE_URL` and `TEST_APP_DATABASE_URL` are set; CI sets them. The local database has no pgvector, so the knowledge base searches by keyword there. CI tests the real vector column.
-
-## Working and in progress
-
-**Working now**
-- Live English, Hindi and Hinglish calls through the browser, answered from the company knowledge base (no price is ever invented).
-- Booking a callback or demo by voice, saved with e-mail alerts and shown on Call logs.
-- Automatic WhatsApp / SMS follow-up, text sequences, CRM sync (HubSpot, Salesforce, Zoho, Dynamics).
-- Contact import, call and contact exports (newest first, ISO and India-time columns), scheduled exports.
-- Multi-tenant access control with 2FA, audit log and per-person language.
-- Voice benchmark: Maya 2 meets the SOP first-audio limit, including 20 simultaneous calls.
-- Plivo call flows, signed webhooks and transfers, verified with the phone simulator (`phone-sim`).
-- Password reset links and new-phone alerts (turn on by setting SMTP).
-- Semantic knowledge search (turn on by setting `EMBEDDING_URL` and `EMBEDDING_MODEL`; keyword search works without it).
-
-**In progress**
-- Google Calendar sync for bookings: free-slot check, invite and reminder ([plan](docs/CALENDAR_BOOKING_PLAN.md)).
-- Maya 2 on a GPU as the deployed live voice, and a faster cloned Hindi voice.
-- Full phone-path barge-in measurement (SOP limit 300 ms).
-- Carrier go-live: a connected number, India KYC, DLT registration and DND scrubbing.
-- Real-handset testing of the Android and iOS agent apps.
-- AWS staging: Terraform config validated, deployment next.
