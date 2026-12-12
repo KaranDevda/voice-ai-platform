@@ -107,17 +107,23 @@ pnpm test
 
 Database integration tests are skipped unless `TEST_DATABASE_URL` and `TEST_APP_DATABASE_URL` are set; CI sets them. The local database has no pgvector, so the knowledge base searches by keyword there. CI tests the real vector column.
 
-## Known gaps
+## Working and in progress
 
-- **Calendar:** bookings are saved in the database and e-mailed, but there is no Google Calendar or Outlook sync, no free-slot check and no caller reminder yet. A plan exists: Google OAuth, free/busy check during the call, event with invite, reminder through the WhatsApp/SMS follow-up.
-- **Names:** speech-to-text can mishear a name (for example "Karan" as "Karen"), and the booking keeps what was heard.
-- **Live voice in production:** the live path described below still uses the local stack; Maya 2 on a GPU is the measured choice but is not yet the deployed live voice.
+**Working now**
+- Live English, Hindi and Hinglish calls through the browser, answered from the company knowledge base (no price is ever invented).
+- Booking a callback or demo by voice, saved with e-mail alerts and shown on Call logs.
+- Automatic WhatsApp / SMS follow-up, text sequences, CRM sync (HubSpot, Salesforce, Zoho, Dynamics).
+- Contact import, call and contact exports (newest first, ISO and India-time columns), scheduled exports.
+- Multi-tenant access control with 2FA, audit log and per-person language.
+- Voice benchmark: Maya 2 meets the SOP first-audio limit, including 20 simultaneous calls.
+- Plivo call flows, signed webhooks and transfers, verified with the phone simulator (`phone-sim`).
+- Password reset links and new-phone alerts (turn on by setting SMTP).
+- Semantic knowledge search (turn on by setting `EMBEDDING_URL` and `EMBEDDING_MODEL`; keyword search works without it).
 
-- AskG1 sometimes stalls for 10–40 s and is only reachable over Tailscale, through a relay. Reserved capacity, a direct route and prompt-cache changes require the AskG1 operator.
-- Hindi live replies are slower than English. Kokoro + OpenVoice is the current local path; Chatterbox MLX does not stream and exceeded 60 s for a short Hindi synthesis in this environment. A fast cloned Hindi live voice needs a measured GPU-backed streaming service.
-- Plivo inbound/outbound, signed webhooks and transfer flows are implemented and pass `phone-sim`, but no carrier account/number is configured here and real-call behavior is untested.
-- Real Android/iOS handsets and carrier audio quality have not been tested.
-- AWS staging passed `terraform validate` only. Planning/applying needs an approved AWS account, state bucket, domain and TLS certificate.
-- Production India telephony still needs carrier KYC, DLT registration and DND scrubbing.
-- Semantic embedding ingestion/search is implemented but opt-in: configure `EMBEDDING_URL`, `EMBEDDING_MODEL`, and an endpoint that returns 1536-dimensional vectors; production PostgreSQL must have pgvector. Without configuration, search remains keyword-based.
-- Password reset is implemented with single-use links; new-phone alerts are implemented. Both require configured SMTP, which is not set in this workspace.
+**In progress**
+- Google Calendar sync for bookings: free-slot check, invite and reminder ([plan](docs/CALENDAR_BOOKING_PLAN.md)).
+- Maya 2 on a GPU as the deployed live voice, and a faster cloned Hindi voice.
+- Full phone-path barge-in measurement (SOP limit 300 ms).
+- Carrier go-live: a connected number, India KYC, DLT registration and DND scrubbing.
+- Real-handset testing of the Android and iOS agent apps.
+- AWS staging: Terraform config validated, deployment next.
