@@ -32,7 +32,7 @@ const FLOWS: Flow[] = [
   { language: "en", name: "English", voice: arg("voice-en", arg("voice", "pocket:alba")), speaker: "am_michael", ifTimePassed: "4 PM.",
     lines: ["Hello.", "What does the Business plan cost?", "And what about the Starter plan?", "I'd like to schedule a call.", "My name is Karan.", "Tuesday, 24th November.", "1 PM.", "Thank you, bye."] },
   { language: "hi", name: "Hindi", voice: arg("voice-hi", arg("voice", "pocket:alba")), speaker: "hm_omega", ifTimePassed: "शाम चार बजे।",
-    lines: ["नमस्ते।", "बिज़नेस प्लान की कीमत क्या है?", "और स्टार्टर प्लान में क्या मिलता है?", "मुझे एक कॉल शेड्यूल करनी है।", "मेरा नाम करन है।", "मंगलवार, चौबीस नवंबर।", "दोपहर एक बजे।", "धन्यवाद।"] },
+    lines: ["नमस्ते।", "बिज़नेस प्लान की कीमत क्या है?", "और स्टार्टर प्लान में क्या मिलता है?", "मुझे एक कॉल शेड्यूल करनी है।", "मेरा नाम करन है।", "मंगलवार, चौबीस नवंबर।", "दोपहर एक बजे।", "ठीक है, धन्यवाद।"] },
   { language: "en-hi", name: "Hinglish", voice: arg("voice-hinglish", arg("voice", "pocket:alba")), speaker: "hm_omega", ifTimePassed: "Shaam 4 baje.",
     lines: ["Hello, kaise ho aap?", "Business plan ka price kya hai?", "Aur Starter plan mein kya milta hai?", "Mujhe ek call schedule karni hai.", "Mera naam Karan hai.", "Tuesday, 24 November.", "Dopahar 1 baje.", "Thank you, bye."] },
   { language: "en", name: "Demo", voice: arg("voice-en", arg("voice", "pocket:alba")), speaker: "am_michael", ifTimePassed: "4 PM.",
