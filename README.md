@@ -12,8 +12,33 @@ A multi-tenant platform for AI voice agents, call tracking and voice studio tool
 | 3 | Agent phone app and web dialer | Built |
 | 4 | Post-call automation (worker, summary, sentiment) | Built |
 | 5 | S3 recordings, security headers, rate limits | Built; AWS staging untested |
+| 6 | Messaging and CRM: WhatsApp (Meta Cloud API) and SMS follow-up, HubSpot / Salesforce / Zoho / Dynamics sync | Built |
+| 7 | Payments: Razorpay, Paystack, PayPal, Cashfree top-ups and refunds | Built |
+| 8 | Voice SOP v2 evaluation (voices, speed, 20 concurrent calls) | Measured; see "Voice benchmark" |
 
 No telephony carrier is connected yet. Details of the live pipeline, its speed and its settings are in [docs/VOICE_PIPELINE.md](docs/VOICE_PIPELINE.md).
+
+## What is in the app (as of 12 Dec 2026)
+
+- **AI calls:** live English, Hindi and Hinglish conversations, answers grounded in the company knowledge base. With no knowledge base on a call, the AI never quotes a price; it says the team will confirm.
+- **Booking:** the AI books a callback or demo (name, day, time, one question at a time, India time, Hindi and Hinglish times understood). Bookings are saved, the lead is marked callback requested, admins and managers are e-mailed, and they show on Call logs.
+- **Follow-up:** an automatic WhatsApp or SMS written from each call (off by default, safe-text checks, 24 h limit, Settings switch), plus text sequences and call-back by outcome.
+- **Leads and contacts:** type contacts or upload a CSV (column guide, sample file, preview, tag chips), filters by last call outcome, CRM sync with HubSpot, Salesforce, Zoho and Dynamics.
+- **Exports:** calls, contacts, billing and SMS as CSV, also on a schedule. The calls export is newest first, with ISO `started_at`, an India-time `started_at_ist` column, clean phone numbers and the agent e-mail; spreadsheet formulas are neutralised.
+- **Telephony tools:** SIP address and trunk monitoring with admin alerts, web dialer, agent mobile app.
+- **Platform:** multi-tenant with row-level security, 2FA, audit log, per-person interface language, billing with several gateways, forms that name the missing required fields.
+- **Studio and avatars:** voice cloning with consent, text to speech, transcription, and talking avatars from a photo or short video (GPU server required).
+
+## Voice benchmark (SOP v2, Colab T4, 3-4 Dec 2026)
+
+| Voice | First audio | Verdict |
+|---|---|---|
+| Maya 2 (streaming) | 0.12-0.15 s single call; 20 simultaneous calls: median 0.34 s, p95 0.50 s | Meets the SOP first-audio limit (median 1.0 s, p95 1.5 s) |
+| VoxCPM2 | 0.7-1.2 s, slower than real time | Studio only |
+| IndicF5 | 12-18 s per line (real-time factor about 1.5) | Studio only |
+| Chatterbox, Qwen3-TTS | 6-28 s | Studio only |
+
+Caveats: under 20 simultaneous calls one T4 generated 2.6-3.2x slower than real time at worst, so smooth playback needs a bigger GPU or fewer calls per GPU. Barge-in stop time was only measured on the client side; the full phone-path test (SOP limit 300 ms) is still open. Word error rate (Whisper large-v3): Maya 2 English 11%, Hindi 22%, Hinglish 17%.
 
 ## Live conversation (English and Hindi)
 
@@ -83,6 +108,10 @@ pnpm test
 Database integration tests are skipped unless `TEST_DATABASE_URL` and `TEST_APP_DATABASE_URL` are set; CI sets them. The local database has no pgvector, so the knowledge base searches by keyword there. CI tests the real vector column.
 
 ## Known gaps
+
+- **Calendar:** bookings are saved in the database and e-mailed, but there is no Google Calendar or Outlook sync, no free-slot check and no caller reminder yet. A plan exists: Google OAuth, free/busy check during the call, event with invite, reminder through the WhatsApp/SMS follow-up.
+- **Names:** speech-to-text can mishear a name (for example "Karan" as "Karen"), and the booking keeps what was heard.
+- **Live voice in production:** the live path described below still uses the local stack; Maya 2 on a GPU is the measured choice but is not yet the deployed live voice.
 
 - AskG1 sometimes stalls for 10–40 s and is only reachable over Tailscale, through a relay. Reserved capacity, a direct route and prompt-cache changes require the AskG1 operator.
 - Hindi live replies are slower than English. Kokoro + OpenVoice is the current local path; Chatterbox MLX does not stream and exceeded 60 s for a short Hindi synthesis in this environment. A fast cloned Hindi live voice needs a measured GPU-backed streaming service.

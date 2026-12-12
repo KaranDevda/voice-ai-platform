@@ -24,3 +24,6 @@ staging.plan
 stt-test/
 apps/web/.avatar-url
 apps/web/.indicf5-url
+
+__pycache__/
+*.pyc
