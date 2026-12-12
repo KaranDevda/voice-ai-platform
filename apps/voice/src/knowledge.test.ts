@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { expandServiceOverviewQuery, hindiToEnglishKeywords, normalizeBizfyPlanQuestion, relevantExcerpt, unknownPlanReply } from "./knowledge";
+import { expandServiceOverviewQuery, hindiToEnglishKeywords, noKnowledgePriceReply, normalizeBizfyPlanQuestion, relevantExcerpt, unknownPlanReply } from "./knowledge";
 
 const PRICING = `The Starter plan costs 1,999 rupees per month and includes up to 3 users and call recording for 30 days.
 
@@ -119,5 +119,16 @@ describe("Hindi spellings of plan", () => {
   it("finds plan documents for the plural and for 'pricing' as Whisper writes them", () => {
     for (const q of ["अन्य प्लांस के बारे में भी बताइए", "प्राइसिंग प्लान के बारे में बताइए", "प्लान्स क्या हैं"]) expect(hindiToEnglishKeywords(q).split(" ")).toContain("plan");
     expect(hindiToEnglishKeywords("प्राइसिंग के बारे में बताइए").split(" ")).toEqual(expect.arrayContaining(["price", "plan"]));
+  });
+});
+
+describe("noKnowledgePriceReply", () => {
+  it("never quotes a price when there is no company knowledge", () => {
+    expect(noKnowledgePriceReply("What does the Business plan cost?", "en")).toMatch(/don't have the exact plans and prices/);
+    expect(noKnowledgePriceReply("बिज़नेस प्लान की कीमत क्या है?", "hi")).toMatch(/कीमत की सही जानकारी/);
+    expect(noKnowledgePriceReply("pricing batao", "en-hi")).not.toMatch(/\d/);
+  });
+  it("leaves other questions to the model", () => {
+    expect(noKnowledgePriceReply("Hello, how are you?", "en")).toBeNull();
   });
 });

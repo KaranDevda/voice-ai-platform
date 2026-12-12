@@ -1,4 +1,5 @@
 import { detectCallerLanguage } from "./language";
+import { asksAboutPlans } from "./plans-table";
 
 const STOP = new Set(["the", "and", "for", "are", "you", "your", "what", "how", "does", "can", "with", "that", "this", "have", "has", "from", "about", "much", "many", "per", "tell", "please", "there", "any", "get", "give", "need", "want"]);
 
@@ -123,4 +124,17 @@ export function expandServiceOverviewQuery(query: string): string {
   const overview = /\b(services|features|solutions|what do you offer|what can you do|what do you provide|what do you do|aapki services|kya services)\b|सेवाएँ|सेवाएं|सर्विस(?:ेस)?/iu;
   if (!overview.test(q)) return query;
   return `${query} plans AI phone assistant call tracking transcripts summaries unlimited leads`;
+}
+
+
+/**
+ * A call with no company knowledge at all (practice call, or an organisation that has not added any) must never quote a price:
+ * the model would invent one. A plans / price question gets one safe line instead.
+ */
+export function noKnowledgePriceReply(question: string, session: "en" | "hi" | "en-hi", previous?: string): string | null {
+  if (!asksAboutPlans(question)) return null;
+  const language = session === "en" ? "en" : session === "hi" ? "hi" : detectCallerLanguage(question) ?? (previous ? detectCallerLanguage(previous) : undefined) ?? "en";
+  if (language === "hi") return "माफ़ कीजिए, plans और कीमत की सही जानकारी अभी मेरे पास नहीं है। हमारी team आपको सही details बता देगी।";
+  if (language === "hinglish") return "माफ़ कीजिए, plans और price की सही details अभी मेरे पास नहीं हैं। हमारी team आपको confirm कर देगी।";
+  return "I don't have the exact plans and prices with me right now. Our team can confirm them for you.";
 }

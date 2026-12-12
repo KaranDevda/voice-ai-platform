@@ -494,7 +494,7 @@ async function buildSession(
   const convo = new Conversation({
     holdUnfinishedMs: Number(env("TURN_HOLD_MS") ?? 350), // give an unfinished English, Hindi, or Hinglish clause a short chance to continue
     stt: sttFor(p.listen, p.language, (l) => console.log(`[${tag}] ${l}`)),
-    llm: model, tts, language: p.language, systemPrompt, ground, ack: env("ACK") === "off" ? undefined : (t) => ackFor(t, p.language, true), handoff, booking,
+    llm: model, tts, language: p.language, systemPrompt, ground, noInventedPrices: !ground, ack: env("ACK") === "off" ? undefined : (t) => ackFor(t, p.language, true), handoff, booking,
     // Rides on the newest caller line (the system prompt stays the same, so the model keeps it cached): today's date in India,
     // the caller's name as first heard (so it is never spelled two ways), the booking state, and the reply language.
     turnNote: (a, b) => [todayNote(), booking.modelNote(), languageNote(a, b, p.language)].filter(Boolean).join("\n"),

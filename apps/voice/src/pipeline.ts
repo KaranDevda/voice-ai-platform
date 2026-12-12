@@ -1,7 +1,7 @@
 import type { ChatMessage, LlmAdapter, SttAdapter, SttEvent, SttSession } from "@voiceai/providers";
 import { SentenceChunker } from "./sentences";
 import { knowledgeBlock } from "./prompt";
-import { normalizeBizfyPlanQuestion, unknownPlanReply } from "./knowledge";
+import { noKnowledgePriceReply, normalizeBizfyPlanQuestion, unknownPlanReply } from "./knowledge";
 import { forVoice } from "./speech-text";
 import { looksUnfinished } from "./turn-end";
 import { isSmallTalk } from "./ack";
@@ -67,6 +67,8 @@ export interface ConversationOptions {
   turnNote?: (lastUser: string, previousUser?: string) => string;
   /** Finds the company knowledge relevant to what the caller just said. Left out: answers use the model alone. */
   ground?: (userText: string, previousUserText?: string) => Promise<string[]>;
+  /** With no `ground` (a practice call), answer plan and price questions with a safe line instead of letting the model invent a price. */
+  noInventedPrices?: boolean;
   /**
    * When to hand the call to a person: the caller asks for one, complains, or has a payment problem, and when the AI keeps
    * failing. The AI says the message, tells the client (the phone carrier transfers the call there), and stops answering.
@@ -489,7 +491,7 @@ export class Conversation {
         if (signal.aborted) return;
         // A plans / pricing question is also shown as a table on screen while the AI explains it in speech.
         if (passages.length && asksAboutPlans(lastUser)) { const card = extractPlans(passages); if (card) this.o.send({ type: "plans", turn, ...card }); }
-        const missingPlan = this.o.ground ? unknownPlanReply(lastUser, passages, this.o.language, earlierUser, !!this.o.handoff?.enabled.person) : null;
+        const missingPlan = this.o.ground ? unknownPlanReply(lastUser, passages, this.o.language, earlierUser, !!this.o.handoff?.enabled.person) : this.o.noInventedPrices ? noKnowledgePriceReply(lastUser, this.o.language, earlierUser) : null;
         if (missingPlan) {
           scripted = missingPlan;
           source = "scripted";
