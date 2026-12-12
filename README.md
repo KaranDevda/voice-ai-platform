@@ -136,4 +136,17 @@ pnpm typecheck
 pnpm test
 ```
 
+Run one package, or exercise the live call path end to end:
+
+```bash
+pnpm --filter @voiceai/voice test          # voice service: 169 tests (booking, goodbyes, knowledge, pipeline, barge-in)
+pnpm --filter @voiceai/db test             # database: CSV export, queries, access rules
+pnpm --filter @voiceai/voice exec tsx src/conversation-test.ts   # scripted English, Hindi and Hinglish phone calls through the real service
+pnpm --filter @voiceai/voice phone-sim     # simulated carrier call: webhooks, transfer, hang-up
+pnpm --filter @voiceai/voice load-test     # many simultaneous calls, first-audio timings
+pnpm --filter @voiceai/voice hindi-check   # Hindi speech and answer check
+```
+
+What the tests cover: booking dates and times in English, Hindi and Hinglish; one short goodbye per call; answers only from company knowledge (no invented prices); interruption handling; CSV exports (ISO dates, India time, clean phone numbers, formula-safe cells); and tenant isolation.
+
 Database integration tests are skipped unless `TEST_DATABASE_URL` and `TEST_APP_DATABASE_URL` are set; CI sets them. The local database has no pgvector, so the knowledge base searches by keyword there. CI tests the real vector column.
