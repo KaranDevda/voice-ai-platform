@@ -39,6 +39,38 @@ Details of the live pipeline, its speed and its settings are in [docs/VOICE_PIPE
 | Chatterbox, Qwen3-TTS | Voice cloning | Studio use |
 
 
+## How a call works
+
+```mermaid
+flowchart LR
+  C[Caller: browser, phone or SIP] -->|audio stream| V[Voice service]
+  V --> S[Speech-to-text<br/>Whisper]
+  S --> R{Booking, goodbye<br/>or greeting?}
+  R -->|yes| F[Scripted reply]
+  R -->|no| K[Company knowledge search<br/>pgvector or keywords]
+  K --> A[AskG1 answers<br/>from the knowledge]
+  A --> T[Text-to-speech<br/>cloned voice]
+  F --> T
+  T -->|streamed audio, barge-in| C
+  V --> W[Worker: transcript, summary,<br/>sentiment, follow-up]
+  W --> D[(PostgreSQL<br/>row-level security)]
+```
+
+Short fixed replies (greetings, bookings, goodbyes) skip the model, so they start in about a second. Everything else is answered only from the organisation's own knowledge base.
+
+## Take a tour (about 5 minutes)
+
+After the quick start below, sign in with a demo account from [docs/RUNNING.md](docs/RUNNING.md) and open:
+
+| Page | What to try |
+|---|---|
+| `/knowledge` | Add a pricing note, then ask about it on a call |
+| `/agent-console` | Talk to the AI in English or Hindi; book a callback by saying your name, a day and a time |
+| `/calls` | See the call, its transcript and summary, and the booking it made |
+| `/reports/export` | Download the calls CSV (newest first, with an India-time column) |
+| `/agent-templates` | Start from a ready-made agent: sales closer, support, appointment setter, reminder |
+| `/settings` | Switch on the automatic WhatsApp / SMS follow-up |
+
 ## Live conversation (English and Hindi)
 
 | Step | English | Hindi and Hinglish |
