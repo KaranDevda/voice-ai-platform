@@ -100,7 +100,7 @@ export function SmsAdmin({ counts, rows, templates }: { counts: Record<string, n
               <Tr key={r.id}>
                 <Td className="whitespace-nowrap">{formatDateTime(r.createdAt, lang)}</Td>
                 <Td>{r.name ?? "-"}<div className="text-xs text-muted-foreground">{r.phone}</div></Td>
-                <Td>{titleCase(r.direction)}{r.channel === "whatsapp" && <div><Badge tone="success">WhatsApp</Badge></div>}</Td>
+                <Td>{titleCase(r.direction)}{r.channel === "whatsapp" && <div><Badge tone="success">WhatsApp</Badge></div>}{r.channel === "email" && <div><Badge tone="success">E-mail</Badge></div>}</Td>
                 <Td className="max-w-md">{r.body}</Td>
                 <Td><Badge tone={TONE[r.status] ?? "neutral"}>{titleCase(r.status)}</Badge>{r.error && <div className="mt-1 text-xs text-danger">{r.error}</div>}</Td>
               </Tr>

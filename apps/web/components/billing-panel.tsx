@@ -127,6 +127,7 @@ export function BillingPanel({ balancePaise, billing, canEdit, isPlatformAdmin, 
       <Card>
         <CardHeader title="Balance" description={billing.enabled ? `Standard prices: AI calls ${rupees(billing.callPerMinPaise)} per minute · texts ${rupees(billing.smsPaise)} each${billing.enforce ? " · calls and texts stop at zero" : ""}` : "Billing is off: nothing is charged. Turn it on in Settings."} />
         <CardBody><p className={`text-3xl font-semibold ${balancePaise <= 0 && billing.enabled ? "text-danger" : ""}`}>{rupees(balancePaise)}</p>{usdRate ? <p className="mt-1 text-sm text-muted-foreground">≈ ${(balancePaise / usdRate).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} <T>USD at today's rate</T></p> : null}</CardBody>
+        <CardBody><p className="text-sm text-muted-foreground"><T>Low balance alert</T>: {billing.lowBalancePaise > 0 ? rupees(billing.lowBalancePaise) : <T>off</T>} · <a href="/settings" className="underline"><T>change it in Settings, Billing</T></a></p></CardBody>
       </Card>
 
       {low && <p role="status" className="rounded-lg border border-warning bg-warning-soft px-4 py-3 text-sm"><Tf text={billing.enforce ? "Your balance is under the {amount} limit you set in Settings. Add credit below, or calls and texts stop at zero." : "Your balance is under the {amount} limit you set in Settings. Add credit below."} vars={{ amount: rupees(billing.lowBalancePaise) }} /></p>}
