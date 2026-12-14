@@ -170,6 +170,7 @@ async function runCrm() {
  * it, and another only after it has added credit and dropped under again. Needs the e-mail settings (SMTP_*); without them nothing is sent or marked.
  */
 const smtp = smtpFromEnv();
+if (!smtp) log("e-mail is off: set SMTP_HOST and SMTP_FROM (with SMTP_USER, SMTP_PASS) in apps/worker/.env.local to send e-mail follow-ups and alerts");
 const rupees = (paise: number) => `Rs ${(paise / 100).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 async function runLowBalance() {
   if (!smtp) return;
