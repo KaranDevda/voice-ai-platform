@@ -83,7 +83,7 @@ export async function listSms(db: Db, actor: AuthUser) {
 export async function listSmsForLead(db: Db, actor: AuthUser, leadId: string) {
   assertAuthorized(actor, "calls.place");
   const visible = scopeCondition(actor, "leads.read", { orgId: leads.orgId, teamId: leads.teamId, ownerUserId: leads.ownerUserId });
-  return withOrg(db, actor.orgId, async (tx) => tx.select({ id: smsMessages.id, direction: smsMessages.direction, body: smsMessages.body, status: smsMessages.status, error: smsMessages.error, createdAt: smsMessages.createdAt })
+  return withOrg(db, actor.orgId, async (tx) => tx.select({ id: smsMessages.id, direction: smsMessages.direction, body: smsMessages.body, status: smsMessages.status, channel: smsMessages.channel, error: smsMessages.error, createdAt: smsMessages.createdAt })
     .from(smsMessages).innerJoin(leads, eq(leads.id, smsMessages.leadId)).where(and(visible, eq(smsMessages.leadId, leadId))).orderBy(asc(smsMessages.createdAt)));
 }
 
