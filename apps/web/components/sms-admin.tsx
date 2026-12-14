@@ -25,7 +25,7 @@ export function SmsAdmin({ counts, rows, templates }: { counts: Record<string, n
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   const [tplName, setTplName] = useState("");
-  const [channel, setChannel] = useState<"sms" | "whatsapp">("sms");
+  const [channel, setChannel] = useState<"sms" | "whatsapp" | "email">("sms");
   const [waTemplate, setWaTemplate] = useState("");
 
   const req = useRequired([["Message", !text.trim()], ["Tags", !tags.trim()]]);
@@ -68,7 +68,7 @@ export function SmsAdmin({ counts, rows, templates }: { counts: Record<string, n
         <CardHeader title="Send a text or WhatsApp message" description="To everyone with one of these tags (add tags when you import contacts on the Leads page)." />
         <CardBody>
           <form onSubmit={send} className="grid gap-3">
-            <Field label="Send by"><select value={channel} onChange={(e) => setChannel(e.target.value as "sms" | "whatsapp")} className="h-9 rounded-md border border-border bg-background px-2 text-sm"><option value="sms">SMS</option><option value="whatsapp">WhatsApp</option></select></Field>
+            <Field label="Send by"><select value={channel} onChange={(e) => setChannel(e.target.value as "sms" | "whatsapp" | "email")} className="h-9 rounded-md border border-border bg-background px-2 text-sm"><option value="sms">SMS</option><option value="whatsapp">WhatsApp</option><option value="email">E-mail</option></select></Field>
             {channel === "whatsapp" && <Field label="WhatsApp template name" hint="The template approved in Meta (one variable, filled with your message). Needed to start a chat; leave empty only for people who wrote to you in the last 24 hours."><Input value={waTemplate} onChange={(e) => setWaTemplate(e.target.value)} maxLength={200} /></Field>}
             <Field label="Tags" hint="Use tags already on your imported leads, e.g. diwali or vip. Commas select people matching any listed tag."><Input value={tags} onChange={(e) => setTags(e.target.value)} required /></Field>
             {templates.length > 0 && <Field label="Start from a template"><select defaultValue="" onChange={(e) => pickTemplate(e.target.value)} className="h-9 w-full rounded-md border border-border bg-background px-2 text-sm"><option value=""><T>Choose…</T></option>{templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></Field>}

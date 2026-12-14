@@ -34,7 +34,7 @@ export function SettingsForm({ settings, dataRetentionDays, recordingRetentionDa
         compliance: { requireKyc: f.get("requireKyc") === "on" },
         sms: {
           autoReply: f.get("smsAutoReply") === "on", callFollowUp: f.get("callFollowUp") === "on",
-          followUpChannel: str("followUpChannel") === "sms" ? "sms" : "whatsapp", followUpTemplate: str("followUpTemplate").trim(),
+          followUpChannel: str("followUpChannel") === "sms" ? "sms" : str("followUpChannel") === "email" ? "email" : "whatsapp", followUpTemplate: str("followUpTemplate").trim(), paymentLink: str("paymentLink").trim(),
         },
         calendar: {
           workStart: str("calWorkStart"), workEnd: str("calWorkEnd"),
@@ -119,7 +119,8 @@ export function SettingsForm({ settings, dataRetentionDays, recordingRetentionDa
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="smsAutoReply" className={check} defaultChecked={settings.sms.autoReply} /> <T>Answer incoming texts automatically (the AI replies from the knowledge base)</T></label>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="callFollowUp" className={check} defaultChecked={settings.sms.callFollowUp} /> <T>After each call, send the caller a follow-up message about what they asked for</T></label>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Send it by"><select name="followUpChannel" defaultValue={settings.sms.followUpChannel} className="h-9 rounded-md border border-input bg-background px-2 text-sm"><option value="whatsapp">WhatsApp</option><option value="sms">SMS</option></select></Field>
+              <Field label="Send it by"><select name="followUpChannel" defaultValue={settings.sms.followUpChannel} className="h-9 rounded-md border border-input bg-background px-2 text-sm"><option value="whatsapp">WhatsApp</option><option value="sms">SMS</option><option value="email">E-mail</option></select></Field>
+              <Field label="Payment link" hint="Your payment page (https://...). A button on a lead's text box adds it to a message. Empty = off."><Input name="paymentLink" type="url" defaultValue={settings.sms.paymentLink} placeholder="https://pages.razorpay.com/your-page" /></Field>
               <Field label="WhatsApp template name" hint="Approved in Meta; empty = free text (24 h window only)"><Input name="followUpTemplate" defaultValue={settings.sms.followUpTemplate} placeholder="call_follow_up" /></Field>
             </div>
             <p className="text-xs text-muted-foreground"><T>The AI writes one short message from the call. It is never sent to Do Not Disturb or no-consent leads, after a complaint or a refusal, or twice in 24 hours, and only inside the calling hours. Off by default.</T></p>

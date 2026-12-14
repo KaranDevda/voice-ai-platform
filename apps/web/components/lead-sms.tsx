@@ -9,11 +9,11 @@ import { T, useLang } from "./t";
 
 /** Queue one SMS for a lead; the API rechecks consent, DND, KYC and credit. */
 interface SmsHistoryRow { id: string; direction: string; body: string; status: string; error: string | null; createdAt: string }
-export function LeadSms({ leadId, history }: { leadId: string; history: SmsHistoryRow[] }) {
+export function LeadSms({ leadId, history, paymentLink = "" }: { leadId: string; history: SmsHistoryRow[]; paymentLink?: string }) {
   const lang = useLang();
   const router = useRouter();
   const [body, setBody] = useState("");
-  const [channel, setChannel] = useState<"sms" | "whatsapp">("sms");
+  const [channel, setChannel] = useState<"sms" | "whatsapp" | "email">("sms");
   const [waTemplate, setWaTemplate] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -54,10 +54,11 @@ export function LeadSms({ leadId, history }: { leadId: string; history: SmsHisto
         <CardHeader title="Send a text" description="The send is checked again for consent, Do Not Disturb, KYC and available credit." />
         <CardBody>
           <form onSubmit={send} className="grid gap-3">
-            <Field label="Send by"><select value={channel} onChange={(e) => setChannel(e.target.value as "sms" | "whatsapp")} className="h-9 rounded-md border border-border bg-background px-2 text-sm"><option value="sms">SMS</option><option value="whatsapp">WhatsApp</option></select></Field>
+            <Field label="Send by"><select value={channel} onChange={(e) => setChannel(e.target.value as "sms" | "whatsapp" | "email")} className="h-9 rounded-md border border-border bg-background px-2 text-sm"><option value="sms">SMS</option><option value="whatsapp">WhatsApp</option><option value="email">E-mail</option></select></Field>
             {channel === "whatsapp" && <Field label="WhatsApp template name" hint="Approved in Meta. Leave empty only if this person wrote to you in the last 24 hours."><Input value={waTemplate} onChange={(e) => setWaTemplate(e.target.value)} maxLength={200} /></Field>}
             <Field label="Message" hint={`${body.length} / 1000. Use {{name}} or an imported field such as {{city}}.`}>
               <Textarea rows={3} value={body} onChange={(e) => setBody(e.target.value)} maxLength={1000} required />
+              {paymentLink && !body.includes(paymentLink) && <button type="button" className="mt-1 text-sm underline" onClick={() => setBody((b) => `${b}${b && !b.endsWith(" ") && !b.endsWith("\n") ? " " : ""}Pay here: ${paymentLink}`)}><T>Add payment link</T></button>}
             </Field>
             {error && <p role="alert" className="text-sm text-danger"><T>{error}</T></p>}
             {note && <p role="status" className="text-sm text-success"><T>{note}</T></p>}

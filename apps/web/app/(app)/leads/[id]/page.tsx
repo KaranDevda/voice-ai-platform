@@ -2,7 +2,7 @@ import { Bot, User } from "lucide-react";
 import { currentLang } from "@/lib/i18n-server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getLeadDetail, listCalls, listSequences, listSmsForLead } from "@voiceai/db";
+import { getLeadDetail, getOrgSettings, listCalls, listSequences, listSmsForLead } from "@voiceai/db";
 import { heatOf } from "@voiceai/shared";
 import { Forbidden } from "@/components/forbidden";
 import { LeadSms } from "@/components/lead-sms";
@@ -28,6 +28,7 @@ export default async function LeadDetail({ params }: { params: Promise<{ id: str
   if (detail === null) return <Forbidden />;
   if (!detail) notFound();
   const calls = await allowed(() => listCalls(getDb(), user, { leadId: id }, 10));
+  const paymentLink = (await allowed(() => getOrgSettings(getDb(), user)))?.settings.sms.paymentLink ?? "";
   const texts = await allowed(() => listSmsForLead(getDb(), user, id));
   const sequences = await allowed(() => listSequences(getDb(), user));
   const { lead, ownerEmail, history, scoring, bestHour } = detail;
@@ -106,7 +107,7 @@ export default async function LeadDetail({ params }: { params: Promise<{ id: str
             </CardBody>
           </Card>
 
-          {texts && <LeadSms leadId={lead.id} history={texts.map((m) => ({ ...m, createdAt: m.createdAt.toISOString() }))} />}
+          {texts && <LeadSms paymentLink={paymentLink} leadId={lead.id} history={texts.map((m) => ({ ...m, createdAt: m.createdAt.toISOString() }))} />}
           {sequences && <LeadSequenceEnrollment leadId={lead.id} sequences={sequences.map((s) => ({ id: s.id, name: s.name, status: s.status }))} />}
         </div>
 

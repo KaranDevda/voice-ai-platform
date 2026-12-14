@@ -131,7 +131,12 @@ async function runSms() {
     try {
       const text = renderTemplate(m.body, { name: m.personName, fields: m.personFields });
       let messageUuid: string;
-      if (m.channel === "whatsapp") {
+      if (m.channel === "email") {
+        if (!smtp) throw new Error("E-mail is not set up on the server (SMTP)");
+        if (!m.email) throw new Error("The lead has no e-mail address");
+        await sendEmail(smtp, { to: m.email, subject: "Thank you for your call", text });
+        messageUuid = `email-${m.id}`;
+      } else if (m.channel === "whatsapp") {
         if (!whatsapp) throw new Error("WhatsApp is not set up on the server");
         messageUuid = (await whatsapp.send({ to: m.phone, text, template: m.waTemplate })).messageId;
       } else {
@@ -216,7 +221,7 @@ let lastPurge = 0, lastCampaignRound = 0, lastSmsRound = 0, lastCrmRound = 0, la
 do {
   if (Date.now() - lastPurge > 3_600_000) { lastPurge = Date.now(); await purgeExpired().catch((e) => log(`retention run failed: ${e instanceof Error ? e.message : e}`)); }
   if (campaignKey && Date.now() - lastCampaignRound > 5000) { lastCampaignRound = Date.now(); await runCampaigns().then(() => heartbeat(db, "campaign runner", true), (e) => { log(`campaign round failed: ${e instanceof Error ? e.message : e}`); return heartbeat(db, "campaign runner", false, String(e instanceof Error ? e.message : e)); }).catch(() => {}); }
-  if ((plivoSms || whatsapp) && Date.now() - lastSmsRound > 5000) { lastSmsRound = Date.now(); await runSms().then(() => heartbeat(db, "text sender", true), (e) => { log(`text round failed: ${e instanceof Error ? e.message : e}`); return heartbeat(db, "text sender", false, String(e instanceof Error ? e.message : e)); }).catch(() => {}); }
+  if ((plivoSms || whatsapp || smtp) && Date.now() - lastSmsRound > 5000) { lastSmsRound = Date.now(); await runSms().then(() => heartbeat(db, "text sender", true), (e) => { log(`text round failed: ${e instanceof Error ? e.message : e}`); return heartbeat(db, "text sender", false, String(e instanceof Error ? e.message : e)); }).catch(() => {}); }
   if (Date.now() - lastCrmRound > 5000) { lastCrmRound = Date.now(); await runCrm().then(() => heartbeat(db, "CRM webhooks", true), (e) => { log(`webhook round failed: ${e instanceof Error ? e.message : e}`); return heartbeat(db, "CRM webhooks", false, String(e instanceof Error ? e.message : e)); }).catch(() => {}); }
   if (smtp && Date.now() - lastLowBalance > 600_000) { lastLowBalance = Date.now(); await runLowBalance().then(() => heartbeat(db, "low balance alerts", true), (e) => { log(`low balance round failed: ${e instanceof Error ? e.message : e}`); return heartbeat(db, "low balance alerts", false, String(e instanceof Error ? e.message : e)); }).catch(() => {}); }
   if (Date.now() - lastReminders > 60_000) { lastReminders = Date.now(); await queueBookingReminders(db, 20).then((n) => { if (n) log(`${n} booking reminder(s) queued`); }, (e) => log(`booking reminders failed: ${e instanceof Error ? e.message : e}`)); }

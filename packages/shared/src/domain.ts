@@ -109,9 +109,11 @@ export const orgSettingsSchema = z.object({
     autoReply: z.boolean().default(false),
     /** After each analysed call, send the caller one short follow-up written from what they asked for. Off by default. Never to Do Not Disturb, without consent, or after a complaint or a refusal. */
     callFollowUp: z.boolean().default(false),
-    /** "whatsapp" or "sms". For WhatsApp, followUpTemplate is the Meta-approved template (one variable) used to start the conversation; empty = free text, which only reaches people who wrote in the last 24 hours. */
-    followUpChannel: z.enum(["whatsapp", "sms"]).default("whatsapp"),
+    /** "whatsapp", "sms" or "email" (needs the lead's e-mail and the server's SMTP settings). For WhatsApp, followUpTemplate is the Meta-approved template (one variable) used to start the conversation; empty = free text, which only reaches people who wrote in the last 24 hours. */
+    followUpChannel: z.enum(["whatsapp", "sms", "email"]).default("whatsapp"),
     followUpTemplate: z.string().regex(/^[a-z0-9_]{0,200}$/, "lowercase letters, digits and _ only").default(""),
+    /** The organisation's own payment page (Razorpay, Cashfree, UPI page ...). "Add payment link" on a lead's text box puts it in the message. https only, or empty. */
+    paymentLink: z.string().trim().max(500).refine((v) => v === "" || /^https:\/\/[^\s]+$/.test(v), "use a full https:// link").default(""),
   }).prefault({}),
   /**
    * Booking calendar (India time). With Google Calendar connected, the AI only offers times that are free in the working hours below, and each

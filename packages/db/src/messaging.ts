@@ -13,8 +13,8 @@ export class MessagingError extends Error {}
 
 const clean = (s: string) => s.normalize("NFC").replace(/\r\n/g, "\n").trim();
 const checkBody = (body: string) => { if (!body) throw new MessagingError("write the message"); if (body.length > 1000) throw new MessagingError("the message can be at most 1000 characters"); };
-export type Channel = "sms" | "whatsapp";
-const channelOf = (v?: string | null): Channel => (v === "whatsapp" ? "whatsapp" : "sms");
+export type Channel = "sms" | "whatsapp" | "email";
+const channelOf = (v?: string | null): Channel => (v === "whatsapp" || v === "email" ? v : "sms");
 const waTpl = (v: string | null | undefined, channel: Channel) => { const t = (v ?? "").trim(); if (channel !== "whatsapp") return null; if (t && !/^[a-z0-9_]{1,200}$/.test(t)) throw new MessagingError("a WhatsApp template name uses only lowercase letters, digits and _"); return t || null; };
 const dlt = (v?: string | null) => { const t = (v ?? "").trim(); if (t && !/^[0-9]{6,30}$/.test(t)) throw new MessagingError("a DLT template ID is digits only"); return t || null; };
 
@@ -305,13 +305,13 @@ export async function updateSequence(db: Db, actor: AuthUser, sequenceId: string
 
 // ------------------------------------------------------------------------------------------ the sender (worker)
 
-export interface SmsJob { channel: Channel; waTemplate: string | null; id: string; orgId: string; phone: string; body: string; dltTemplateId: string | null; personName: string | null; personFields: Record<string, string> }
+export interface SmsJob { email: string | null; channel: Channel; waTemplate: string | null; id: string; orgId: string; phone: string; body: string; dltTemplateId: string | null; personName: string | null; personFields: Record<string, string> }
 
 /** One round: follow-up steps that are due become queued texts, then the next queued texts (inside the calling hours) are handed out. Run by ONE worker. */
 export async function smsRound(db: Db, limit = 20): Promise<SmsJob[]> {
   await db.execute(sql`select worker_sequence_tick(50)`);
-  const r = await db.execute<{ id: string; org_id: string; phone: string; body: string; dlt_template_id: string | null; person_name: string | null; person_fields: Record<string, string> | null; channel: string; wa_template: string | null }>(sql`select * from worker_sms_claim(${limit})`);
-  return r.rows.map((x) => ({ channel: channelOf(x.channel), waTemplate: x.wa_template, id: x.id, orgId: x.org_id, phone: x.phone, body: x.body, dltTemplateId: x.dlt_template_id, personName: x.person_name, personFields: x.person_fields ?? {} }));
+  const r = await db.execute<{ id: string; org_id: string; phone: string; body: string; dlt_template_id: string | null; person_name: string | null; person_fields: Record<string, string> | null; channel: string; wa_template: string | null; email: string | null }>(sql`select * from worker_sms_claim(${limit})`);
+  return r.rows.map((x) => ({ email: x.email, channel: channelOf(x.channel), waTemplate: x.wa_template, id: x.id, orgId: x.org_id, phone: x.phone, body: x.body, dltTemplateId: x.dlt_template_id, personName: x.person_name, personFields: x.person_fields ?? {} }));
 }
 
 export async function smsDone(db: Db, id: string, ok: boolean, providerUuid?: string, error?: string) {
