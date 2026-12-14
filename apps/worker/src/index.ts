@@ -140,8 +140,10 @@ async function runSms() {
         if (!whatsapp) throw new Error("WhatsApp is not set up on the server");
         messageUuid = (await whatsapp.send({ to: m.phone, text, template: m.waTemplate })).messageId;
       } else {
-        if (!plivoSms) throw new Error("SMS is not set up on the server");
-        messageUuid = (await plivoSms.sendSms({ from: env("PLIVO_SMS_SENDER")!, to: m.phone, text })).messageUuid;
+        // Plivo when it is set up, otherwise Twilio (TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and TWILIO_SMS_FROM, a number or sender of the account).
+        if (plivoSms) messageUuid = (await plivoSms.sendSms({ from: env("PLIVO_SMS_SENDER")!, to: m.phone, text })).messageUuid;
+        else if (twilio && env("TWILIO_SMS_FROM")) messageUuid = (await twilio.sendSms({ from: env("TWILIO_SMS_FROM")!, to: m.phone, text })).messageSid;
+        else throw new Error("SMS is not set up on the server (needs Plivo, or Twilio with TWILIO_SMS_FROM)");
       }
       await smsDone(db, m.id, true, messageUuid);
       log(`text ${m.id.slice(0, 8)} sent`);
@@ -222,7 +224,7 @@ let lastPurge = 0, lastCampaignRound = 0, lastSmsRound = 0, lastCrmRound = 0, la
 do {
   if (Date.now() - lastPurge > 3_600_000) { lastPurge = Date.now(); await purgeExpired().catch((e) => log(`retention run failed: ${e instanceof Error ? e.message : e}`)); }
   if (campaignKey && Date.now() - lastCampaignRound > 5000) { lastCampaignRound = Date.now(); await runCampaigns().then(() => heartbeat(db, "campaign runner", true), (e) => { log(`campaign round failed: ${e instanceof Error ? e.message : e}`); return heartbeat(db, "campaign runner", false, String(e instanceof Error ? e.message : e)); }).catch(() => {}); }
-  if ((plivoSms || whatsapp || smtp) && Date.now() - lastSmsRound > 5000) { lastSmsRound = Date.now(); await runSms().then(() => heartbeat(db, "text sender", true), (e) => { log(`text round failed: ${e instanceof Error ? e.message : e}`); return heartbeat(db, "text sender", false, String(e instanceof Error ? e.message : e)); }).catch(() => {}); }
+  if ((plivoSms || whatsapp || smtp || (twilio && env("TWILIO_SMS_FROM"))) && Date.now() - lastSmsRound > 5000) { lastSmsRound = Date.now(); await runSms().then(() => heartbeat(db, "text sender", true), (e) => { log(`text round failed: ${e instanceof Error ? e.message : e}`); return heartbeat(db, "text sender", false, String(e instanceof Error ? e.message : e)); }).catch(() => {}); }
   if (Date.now() - lastCrmRound > 5000) { lastCrmRound = Date.now(); await runCrm().then(() => heartbeat(db, "CRM webhooks", true), (e) => { log(`webhook round failed: ${e instanceof Error ? e.message : e}`); return heartbeat(db, "CRM webhooks", false, String(e instanceof Error ? e.message : e)); }).catch(() => {}); }
   if (smtp && Date.now() - lastLowBalance > 600_000) { lastLowBalance = Date.now(); await runLowBalance().then(() => heartbeat(db, "low balance alerts", true), (e) => { log(`low balance round failed: ${e instanceof Error ? e.message : e}`); return heartbeat(db, "low balance alerts", false, String(e instanceof Error ? e.message : e)); }).catch(() => {}); }
   if (Date.now() - lastReminders > 60_000) { lastReminders = Date.now(); await queueBookingReminders(db, 20).then((n) => { if (n) log(`${n} booking reminder(s) queued`); }, (e) => log(`booking reminders failed: ${e instanceof Error ? e.message : e}`)); }
