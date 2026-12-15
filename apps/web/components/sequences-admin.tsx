@@ -20,7 +20,7 @@ interface Sequence {
   outcomes: { repliedLeads: number; calledAfterReply: number; advancedAfterReply: number; converted: number };
   messageCounts: Record<string, number>;
 }
-interface Step { delayMin: number; body: string; channel?: "sms" | "whatsapp" | "email"; waTemplate?: string }
+interface Step { delayMin: number; body: string; channel?: "sms" | "whatsapp" | "email"; waTemplate?: string; subject?: string }
 const wait = (m: number) => (m === 0 ? "right away" : m % 1440 === 0 ? `${m / 1440} day${m === 1440 ? "" : "s"} later` : m % 60 === 0 ? `${m / 60} hour${m === 60 ? "" : "s"} later` : `${m} min later`);
 
 /** Build a multi-step text follow-up, enrol people by tag, and pause, resume or stop it. */
@@ -34,7 +34,7 @@ export function SequencesAdmin({ sequences }: { sequences: Sequence[] }) {
   const [note, setNote] = useState("");
   const setStep = (i: number, p: Partial<Step>) => setSteps((s) => s.map((x, j) => (j === i ? { ...x, ...p } : x)));
 
-  const req = useRequired([["Sequence name", !name.trim()], ["Message text for every step", steps.some((s) => !s.body.trim())]]);
+  const req = useRequired([["Sequence name", !name.trim()], ["Message text for every step", steps.some((s) => !s.body.trim())], ["E-mail subject for every e-mail step", steps.some((s) => s.channel === "email" && !s.subject?.trim())]]);
   async function create(e: FormEvent) {
     e.preventDefault();
     if (!req.ok()) return;
@@ -68,6 +68,7 @@ export function SequencesAdmin({ sequences }: { sequences: Sequence[] }) {
                 <Textarea rows={2} value={s.body} onChange={(e) => setStep(i, { body: e.target.value })} maxLength={1000} placeholder="Message" required />
                 <div className="grid gap-2 sm:grid-cols-2">
                   <Field label="Send by"><select value={s.channel ?? "sms"} onChange={(e) => setStep(i, { channel: e.target.value as "sms" | "whatsapp" | "email" })} className="h-9 rounded-md border border-border bg-background px-2 text-sm"><option value="sms">SMS</option><option value="whatsapp">WhatsApp</option><option value="email">E-mail</option></select></Field>
+                  {s.channel === "email" && <Field label="E-mail subject" hint="Replies to it are saved on the lead."><Input value={s.subject ?? ""} onChange={(e) => setStep(i, { subject: e.target.value })} maxLength={150} /></Field>}
                   {s.channel === "whatsapp" && <Field label="WhatsApp template name" hint="The approved template in Meta, e.g. call_follow_up (one variable). Leave empty only for people who wrote to you in the last 24 hours."><Input value={s.waTemplate ?? ""} onChange={(e) => setStep(i, { waTemplate: e.target.value })} maxLength={200} /></Field>}
                   <Field label="Wait (minutes)"><Input type="number" min={0} max={43200} value={s.delayMin} onChange={(e) => setStep(i, { delayMin: Number(e.target.value) })} /></Field>
                   {steps.length > 1 && <div className="flex items-end"><Button type="button" size="sm" variant="outline" onClick={() => setSteps((x) => x.filter((_, j) => j !== i))}>Remove step</Button></div>}

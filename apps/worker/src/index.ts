@@ -134,8 +134,10 @@ async function runSms() {
       if (m.channel === "email") {
         if (!smtp) throw new Error("E-mail is not set up on the server (SMTP)");
         if (!m.email) throw new Error("The lead has no e-mail address");
-        await sendEmail(smtp, { to: m.email, subject: "Thank you for your call", text });
-        messageUuid = `email-${m.id}`;
+        const subject = renderTemplate(m.subject?.trim() || "Thank you for your call", { name: m.personName, fields: m.personFields }).replace(/\s+/g, " ").trim();
+        const sent = await sendEmail(smtp, { to: m.email, subject, text, replyTo: env("SMTP_REPLY_TO") });
+        // The real Message-ID is kept so a reply (its In-Reply-To) can be matched to this lead.
+        messageUuid = sent.messageId.replace(/^<|>$/g, "") || `email-${m.id}`;
       } else if (m.channel === "whatsapp") {
         if (!whatsapp) throw new Error("WhatsApp is not set up on the server");
         messageUuid = (await whatsapp.send({ to: m.phone, text, template: m.waTemplate })).messageId;

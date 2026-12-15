@@ -3,7 +3,7 @@ import { listSmsTemplates, saveSmsTemplate } from "@voiceai/db";
 import { toResponse } from "@/lib/api-errors";
 import { assertSameOrigin, getDb, requireUser } from "@/lib/server";
 
-const body = z.object({ name: z.string().trim().min(1).max(80), body: z.string().min(1).max(1000), dltTemplateId: z.string().max(30).optional() });
+const body = z.object({ name: z.string().trim().min(1).max(80), body: z.string().min(1).max(1000), dltTemplateId: z.string().max(30).optional(), channel: z.enum(["sms", "email"]).optional(), subject: z.string().max(150).optional() });
 
 export async function GET() {
   const user = await requireUser();

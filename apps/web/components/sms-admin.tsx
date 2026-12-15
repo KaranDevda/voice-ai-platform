@@ -14,7 +14,7 @@ interface Row { channel?: string; id: string; direction: string; body: string; s
 const TONE: Record<string, "success" | "danger" | "neutral" | "warning"> = { sent: "success", received: "neutral", queued: "warning", sending: "warning", failed: "danger" };
 
 /** Send a text to everyone with a tag, and see what was sent. */
-interface Template { id: string; name: string; body: string }
+interface Template { id: string; name: string; body: string; channel?: string; subject?: string | null }
 
 export function SmsAdmin({ counts, rows, templates }: { counts: Record<string, number>; rows: Row[]; templates: Template[] }) {
   const lang = useLang();
@@ -27,14 +27,16 @@ export function SmsAdmin({ counts, rows, templates }: { counts: Record<string, n
   const [tplName, setTplName] = useState("");
   const [channel, setChannel] = useState<"sms" | "whatsapp" | "email">("sms");
   const [waTemplate, setWaTemplate] = useState("");
+  const [subject, setSubject] = useState("");
 
-  const req = useRequired([["Message", !text.trim()], ["Tags", !tags.trim()]]);
-  const reqTpl = useRequired([["Template name", !tplName.trim()], ["Message", !text.trim()]]);
+  const req = useRequired([["Message", !text.trim()], ["Tags", !tags.trim()], ["E-mail subject", channel === "email" && !subject.trim()]]);
+  const reqTpl = useRequired([["Template name", !tplName.trim()], ["Message", !text.trim()], ["E-mail subject", channel === "email" && !subject.trim()]]);
+  const shownTemplates = templates.filter((t) => (channel === "email") === (t.channel === "email"));
   async function send(e: FormEvent) {
     e.preventDefault();
     if (!req.ok()) return;
     setBusy(true); setError(""); setNote("");
-    const res = await fetch("/api/sms", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ body: text, channel, ...(channel === "whatsapp" && waTemplate.trim() ? { waTemplate: waTemplate.trim() } : {}), tags: tags.split(/[,;|]/).map((t) => t.trim()).filter(Boolean) }) });
+    const res = await fetch("/api/sms", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ body: text, channel, ...(channel === "email" ? { subject: subject.trim() } : {}), ...(channel === "whatsapp" && waTemplate.trim() ? { waTemplate: waTemplate.trim() } : {}), tags: tags.split(/[,;|]/).map((t) => t.trim()).filter(Boolean) }) });
     setBusy(false);
     const b = await res.json().catch(() => ({}));
     if (!res.ok) return setError(b.message ?? b.issues?.[0]?.message ?? b.error ?? "Could not queue the message");
@@ -45,12 +47,12 @@ export function SmsAdmin({ counts, rows, templates }: { counts: Record<string, n
 
   function pickTemplate(id: string) {
     const t = templates.find((x) => x.id === id);
-    if (t) setText(t.body);
+    if (t) { setText(t.body); setSubject(t.subject ?? ""); }
   }
   async function saveTemplate() {
     if (!reqTpl.ok()) return;
     setError(""); setNote("");
-    const res = await fetch("/api/sms/templates", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: tplName, body: text }) });
+    const res = await fetch("/api/sms/templates", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: tplName, body: text, channel: channel === "email" ? "email" : "sms", ...(channel === "email" ? { subject: subject.trim() } : {}) }) });
     const b = await res.json().catch(() => ({}));
     if (!res.ok) return setError(b.message ?? b.issues?.[0]?.message ?? b.error ?? "Could not save the template");
     setNote("Template saved."); setTplName("");
@@ -71,7 +73,8 @@ export function SmsAdmin({ counts, rows, templates }: { counts: Record<string, n
             <Field label="Send by"><select value={channel} onChange={(e) => setChannel(e.target.value as "sms" | "whatsapp" | "email")} className="h-9 rounded-md border border-border bg-background px-2 text-sm"><option value="sms">SMS</option><option value="whatsapp">WhatsApp</option><option value="email">E-mail</option></select></Field>
             {channel === "whatsapp" && <Field label="WhatsApp template name" hint="The template approved in Meta (one variable, filled with your message). Needed to start a chat; leave empty only for people who wrote to you in the last 24 hours."><Input value={waTemplate} onChange={(e) => setWaTemplate(e.target.value)} maxLength={200} /></Field>}
             <Field label="Tags" hint="Use tags already on your imported leads, e.g. diwali or vip. Commas select people matching any listed tag."><Input value={tags} onChange={(e) => setTags(e.target.value)} required /></Field>
-            {templates.length > 0 && <Field label="Start from a template"><select defaultValue="" onChange={(e) => pickTemplate(e.target.value)} className="h-9 w-full rounded-md border border-border bg-background px-2 text-sm"><option value=""><T>Choose…</T></option>{templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></Field>}
+            {shownTemplates.length > 0 && <Field label="Start from a template"><select defaultValue="" onChange={(e) => pickTemplate(e.target.value)} className="h-9 w-full rounded-md border border-border bg-background px-2 text-sm"><option value=""><T>Choose…</T></option>{shownTemplates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></Field>}
+            {channel === "email" && <Field label="E-mail subject" hint="The subject line. {{name}} works here too. Replies to this e-mail show up in the lead's text history."><Input value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={150} /></Field>}
             <Field label="Message" hint={`${text.length} / 1000. Use {{name}}, {{first_name}} or an imported column like {{city}}; {{name|there}} gives a fallback. Plivo currently routes India SMS over international (ILDO) routes; its DLT fields are deprecated.`}><Textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} maxLength={1000} required /></Field>
             {error && <p role="alert" className="text-sm text-danger"><T>{error}</T></p>}
             {note && <p role="status" className="text-sm text-success"><T>{note}</T></p>}
@@ -87,7 +90,7 @@ export function SmsAdmin({ counts, rows, templates }: { counts: Record<string, n
         <Card>
           <CardHeader title="Templates" />
           <CardBody className="grid gap-2 text-sm">
-            {templates.map((t) => <div key={t.id} className="flex flex-wrap items-center justify-between gap-2"><span><span className="font-medium">{t.name}</span> <span className="text-muted-foreground">{t.body.length > 90 ? `${t.body.slice(0, 90)}…` : t.body}</span></span><Button size="sm" variant="outline" onClick={() => void removeTemplate(t.id)}>Delete</Button></div>)}
+            {templates.map((t) => <div key={t.id} className="flex flex-wrap items-center justify-between gap-2"><span><span className="font-medium">{t.name}</span>{t.channel === "email" && <> <Badge tone="success">E-mail</Badge></>} <span className="text-muted-foreground">{t.channel === "email" && t.subject ? `${t.subject}: ` : ""}{t.body.length > 90 ? `${t.body.slice(0, 90)}…` : t.body}</span></span><Button size="sm" variant="outline" onClick={() => void removeTemplate(t.id)}>Delete</Button></div>)}
           </CardBody>
         </Card>
       )}

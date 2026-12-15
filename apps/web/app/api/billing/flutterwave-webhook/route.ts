@@ -1,9 +1,9 @@
-import { markPaymentPaid } from "@voiceai/db";
-import { verifyFlutterwaveHash } from "@voiceai/providers";
+import { markPaymentPaid, reversePayment } from "@voiceai/db";
+import { flutterwaveRefund, verifyFlutterwaveHash } from "@voiceai/providers";
 import { flutterwaveSecretHash } from "@/lib/payments";
 import { getDb } from "@/lib/server";
 
-/** Flutterwave says a charge completed. Its secret hash must match; the amount (whole currency units) and currency must match what we asked for. */
+/** Flutterwave says a charge completed (credit it) or a refund completed (take the credit back). Its secret hash must match; the amount (whole currency units) and currency must match what we asked for. */
 export async function POST(req: Request) {
   const sent = req.headers.get("verif-hash");
   if (!verifyFlutterwaveHash(sent, flutterwaveSecretHash())) {
@@ -12,6 +12,13 @@ export async function POST(req: Request) {
     return Response.json({ error: "bad_signature" }, { status: 400 });
   }
   const e = await req.json().catch(() => null);
+  const refund = flutterwaveRefund(e);
+  if (refund) {
+    let outcome = "unknown";
+    for (const ref of refund.refs) { outcome = await reversePayment(getDb(), "flutterwave", ref, refund.amountMinor, "add", refund.key); if (outcome !== "unknown") break; }
+    if (outcome === "unknown") console.error(`flutterwave refund for a payment we do not know (${refund.refs.join(", ")})`);
+    return Response.json({ ok: true, outcome });
+  }
   if (e?.event !== "charge.completed" || e.data?.status !== "successful") { console.info(`flutterwave webhook ignored: ${e?.event ?? "no event"} / ${e?.data?.status ?? "no status"}`); return Response.json({ ok: true, ignored: e?.event ?? null }); }
   const d = e.data;
   if (typeof d.tx_ref !== "string" || typeof d.amount !== "number") return Response.json({ error: "unexpected_shape" }, { status: 400 });

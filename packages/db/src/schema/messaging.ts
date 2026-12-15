@@ -22,6 +22,7 @@ export const smsMessages = pgTable(
     /** "sms" or "whatsapp". For WhatsApp, waTemplate is the Meta-approved template name. */
     channel: text("channel", { enum: ["sms", "whatsapp", "email"] }).notNull().default("sms"),
     waTemplate: text("wa_template"),
+    subject: text("subject"),
     providerUuid: text("provider_uuid"),
     error: text("error"),
     enrollmentId: uuid("enrollment_id"),
@@ -59,6 +60,7 @@ export const sequenceSteps = pgTable(
     dltTemplateId: text("dlt_template_id"),
     channel: text("channel", { enum: ["sms", "whatsapp", "email"] }).notNull().default("sms"),
     waTemplate: text("wa_template"),
+    subject: text("subject"),
   },
   (t) => [uniqueIndex("sequence_steps_position_uq").on(t.sequenceId, t.position), orgIsolationPolicy()],
 ).enableRLS();
@@ -87,6 +89,8 @@ export const smsTemplates = pgTable(
     name: text("name").notNull(),
     body: text("body").notNull(),
     dltTemplateId: text("dlt_template_id"),
+    channel: text("channel", { enum: ["sms", "email"] }).notNull().default("sms"),
+    subject: text("subject"),
     createdBy: uuid("created_by"),
     createdAt: createdAt(),
   },

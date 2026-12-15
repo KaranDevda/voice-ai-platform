@@ -16,6 +16,7 @@ const checkBody = (body: string) => { if (!body) throw new MessagingError("write
 export type Channel = "sms" | "whatsapp" | "email";
 const channelOf = (v?: string | null): Channel => (v === "whatsapp" || v === "email" ? v : "sms");
 const waTpl = (v: string | null | undefined, channel: Channel) => { const t = (v ?? "").trim(); if (channel !== "whatsapp") return null; if (t && !/^[a-z0-9_]{1,200}$/.test(t)) throw new MessagingError("a WhatsApp template name uses only lowercase letters, digits and _"); return t || null; };
+const subj = (v: string | null | undefined, channel: Channel) => { const t = clean(v ?? "").replace(/\s+/g, " "); if (channel !== "email") return null; if (!t) throw new MessagingError("write the e-mail subject"); if (t.length > 150) throw new MessagingError("the subject can be at most 150 characters"); return t; };
 const dlt = (v?: string | null) => { const t = (v ?? "").trim(); if (t && !/^[0-9]{6,30}$/.test(t)) throw new MessagingError("a DLT template ID is digits only"); return t || null; };
 
 /** People the actor may see, with one of the tags, who may be messaged (not Do Not Disturb, consent not denied or withdrawn). */
@@ -33,26 +34,26 @@ async function reachableByTags(tx: Parameters<Parameters<typeof withOrg>[2]>[0],
  * Queues one text to everyone with the tags. The worker sends it, only inside the calling hours and never to a person who is on Do Not
  * Disturb or has no consent (checked again at send time).
  */
-export async function queueSmsToTags(db: Db, actor: AuthUser, input: { tags: string[]; body: string; dltTemplateId?: string | null; channel?: string; waTemplate?: string | null }) {
+export async function queueSmsToTags(db: Db, actor: AuthUser, input: { tags: string[]; body: string; dltTemplateId?: string | null; channel?: string; waTemplate?: string | null; subject?: string | null }) {
   assertAuthorized(actor, "calls.place");
   const body = clean(input.body); checkBody(body);
-  const channel = channelOf(input.channel), waTemplate = waTpl(input.waTemplate, channel);
+  const channel = channelOf(input.channel), waTemplate = waTpl(input.waTemplate, channel), subject = subj(input.subject, channel);
   const dltTemplateId = channel === "sms" ? dlt(input.dltTemplateId) : null;
   return withOrg(db, actor.orgId, async (tx) => {
     await assertKyc(tx, actor.orgId);
     await assertCredit(tx, actor.orgId);
     const ids = await reachableByTags(tx, actor, input.tags);
-    for (let i = 0; i < ids.length; i += 500) await tx.insert(smsMessages).values(ids.slice(i, i + 500).map((leadId) => ({ orgId: actor.orgId, leadId, direction: "outbound" as const, body, dltTemplateId, channel, waTemplate, createdBy: actor.id })));
+    for (let i = 0; i < ids.length; i += 500) await tx.insert(smsMessages).values(ids.slice(i, i + 500).map((leadId) => ({ orgId: actor.orgId, leadId, direction: "outbound" as const, body, dltTemplateId, channel, waTemplate, subject, createdBy: actor.id })));
     await writeAudit(tx, { orgId: actor.orgId, actorUserId: actor.id, action: "sms.queue", entity: "sms_messages", after: { people: ids.length, tags: input.tags } });
     return { queued: ids.length };
   });
 }
 
 /** One text to one lead. */
-export async function queueSmsToLead(db: Db, actor: AuthUser, input: { leadId: string; body: string; dltTemplateId?: string | null; channel?: string; waTemplate?: string | null }) {
+export async function queueSmsToLead(db: Db, actor: AuthUser, input: { leadId: string; body: string; dltTemplateId?: string | null; channel?: string; waTemplate?: string | null; subject?: string | null }) {
   assertAuthorized(actor, "calls.place");
   const body = clean(input.body); checkBody(body);
-  const channel = channelOf(input.channel), waTemplate = waTpl(input.waTemplate, channel);
+  const channel = channelOf(input.channel), waTemplate = waTpl(input.waTemplate, channel), subject = subj(input.subject, channel);
   const dltTemplateId = channel === "sms" ? dlt(input.dltTemplateId) : null;
   return withOrg(db, actor.orgId, async (tx) => {
     const visible = scopeCondition(actor, "leads.read", { orgId: leads.orgId, teamId: leads.teamId, ownerUserId: leads.ownerUserId });
@@ -62,7 +63,7 @@ export async function queueSmsToLead(db: Db, actor: AuthUser, input: { leadId: s
     if (!lead) throw new MessagingError("lead not found");
     if (lead.dnd) throw new MessagingError("this number is on Do Not Disturb, so it cannot be messaged");
     if (lead.consent === "denied" || lead.consent === "withdrawn") throw new MessagingError("this person has no consent to be messaged");
-    await tx.insert(smsMessages).values({ orgId: actor.orgId, leadId: lead.id, direction: "outbound", body, dltTemplateId, channel, waTemplate, createdBy: actor.id });
+    await tx.insert(smsMessages).values({ orgId: actor.orgId, leadId: lead.id, direction: "outbound", body, dltTemplateId, channel, waTemplate, subject, createdBy: actor.id });
     await writeAudit(tx, { orgId: actor.orgId, actorUserId: actor.id, action: "sms.queue", entity: "leads", entityId: lead.id });
     return { queued: 1 };
   });
@@ -83,13 +84,13 @@ export async function listSms(db: Db, actor: AuthUser) {
 export async function listSmsForLead(db: Db, actor: AuthUser, leadId: string) {
   assertAuthorized(actor, "calls.place");
   const visible = scopeCondition(actor, "leads.read", { orgId: leads.orgId, teamId: leads.teamId, ownerUserId: leads.ownerUserId });
-  return withOrg(db, actor.orgId, async (tx) => tx.select({ id: smsMessages.id, direction: smsMessages.direction, body: smsMessages.body, status: smsMessages.status, channel: smsMessages.channel, error: smsMessages.error, createdAt: smsMessages.createdAt })
+  return withOrg(db, actor.orgId, async (tx) => tx.select({ id: smsMessages.id, direction: smsMessages.direction, body: smsMessages.body, status: smsMessages.status, channel: smsMessages.channel, subject: smsMessages.subject, error: smsMessages.error, createdAt: smsMessages.createdAt })
     .from(smsMessages).innerJoin(leads, eq(leads.id, smsMessages.leadId)).where(and(visible, eq(smsMessages.leadId, leadId))).orderBy(asc(smsMessages.createdAt)));
 }
 
 // ------------------------------------------------------------------------------------------ sequences
 
-export interface SequenceInput { name: string; steps: { delayMin: number; body: string; dltTemplateId?: string | null; channel?: string; waTemplate?: string | null }[] }
+export interface SequenceInput { name: string; steps: { delayMin: number; body: string; dltTemplateId?: string | null; channel?: string; waTemplate?: string | null; subject?: string | null }[] }
 
 export interface StepProgress {
   step: number;
@@ -143,7 +144,7 @@ export async function createSequence(db: Db, actor: AuthUser, input: SequenceInp
     const body = clean(s.body); checkBody(body);
     if (!Number.isInteger(s.delayMin) || s.delayMin < 0 || s.delayMin > 43200) throw new MessagingError(`step ${i + 1}: the wait must be 0 to 43200 minutes`);
     const channel = channelOf(s.channel);
-    return { delayMin: s.delayMin, body, dltTemplateId: channel === "sms" ? dlt(s.dltTemplateId) : null, channel, waTemplate: waTpl(s.waTemplate, channel) };
+    return { delayMin: s.delayMin, body, dltTemplateId: channel === "sms" ? dlt(s.dltTemplateId) : null, channel, waTemplate: waTpl(s.waTemplate, channel), subject: subj(s.subject, channel) };
   });
   return withOrg(db, actor.orgId, async (tx) => {
     const [q] = await tx.insert(sequences).values({ orgId: actor.orgId, name, createdBy: actor.id }).returning();
@@ -305,13 +306,13 @@ export async function updateSequence(db: Db, actor: AuthUser, sequenceId: string
 
 // ------------------------------------------------------------------------------------------ the sender (worker)
 
-export interface SmsJob { email: string | null; channel: Channel; waTemplate: string | null; id: string; orgId: string; phone: string; body: string; dltTemplateId: string | null; personName: string | null; personFields: Record<string, string> }
+export interface SmsJob { subject: string | null; email: string | null; channel: Channel; waTemplate: string | null; id: string; orgId: string; phone: string; body: string; dltTemplateId: string | null; personName: string | null; personFields: Record<string, string> }
 
 /** One round: follow-up steps that are due become queued texts, then the next queued texts (inside the calling hours) are handed out. Run by ONE worker. */
 export async function smsRound(db: Db, limit = 20): Promise<SmsJob[]> {
   await db.execute(sql`select worker_sequence_tick(50)`);
-  const r = await db.execute<{ id: string; org_id: string; phone: string; body: string; dlt_template_id: string | null; person_name: string | null; person_fields: Record<string, string> | null; channel: string; wa_template: string | null; email: string | null }>(sql`select * from worker_sms_claim(${limit})`);
-  return r.rows.map((x) => ({ email: x.email, channel: channelOf(x.channel), waTemplate: x.wa_template, id: x.id, orgId: x.org_id, phone: x.phone, body: x.body, dltTemplateId: x.dlt_template_id, personName: x.person_name, personFields: x.person_fields ?? {} }));
+  const r = await db.execute<{ id: string; org_id: string; phone: string; body: string; dlt_template_id: string | null; person_name: string | null; person_fields: Record<string, string> | null; channel: string; wa_template: string | null; email: string | null; subject: string | null }>(sql`select * from worker_sms_claim(${limit})`);
+  return r.rows.map((x) => ({ subject: x.subject, email: x.email, channel: channelOf(x.channel), waTemplate: x.wa_template, id: x.id, orgId: x.org_id, phone: x.phone, body: x.body, dltTemplateId: x.dlt_template_id, personName: x.person_name, personFields: x.person_fields ?? {} }));
 }
 
 export async function smsDone(db: Db, id: string, ok: boolean, providerUuid?: string, error?: string) {
@@ -324,23 +325,47 @@ export async function recordInboundSms(db: Db, orgId: string, from: string, body
   return r.rows[0]!.id;
 }
 
+/** Splits the text of a reply into what the person wrote and the quoted mail below it ("On ... wrote:", "-----Original Message-----", lines starting with ">"). */
+export function stripQuotedReply(text: string): string {
+  const out: string[] = [];
+  for (const line of text.replace(/\r\n/g, "\n").split("\n")) {
+    if (/^\s*>/.test(line) || /^\s*-{2,}\s*(original message|forwarded message)/i.test(line) || /^\s*(on .{1,200} wrote:|from:\s.+)\s*$/i.test(line)) break;
+    out.push(line);
+  }
+  return out.join("\n").trim();
+}
+/** The address inside "Name <a@b.com>" (or a bare address), lower case; "" when there is none. */
+export function senderAddress(from: string): string {
+  const m = /<([^<>\s]+@[^<>\s]+)>/.exec(from) ?? /([^\s<>",;]+@[^\s<>",;]+)/.exec(from);
+  return m ? m[1]!.toLowerCase() : "";
+}
+
+/** An e-mail reply that came in (from the inbound webhook). Returns the lead it was filed under, or null when nobody matches. */
+export async function recordInboundEmail(db: Db, input: { inReplyTo?: string | null; from: string; subject?: string | null; text: string }): Promise<string | null> {
+  const body = stripQuotedReply(input.text) || input.text.trim();
+  if (!body) return null;
+  const r = await db.execute<{ id: string | null }>(sql`select worker_email_inbound(${input.inReplyTo ?? null}, ${senderAddress(input.from)}, ${input.subject ?? null}, ${body}) as id`);
+  return r.rows[0]?.id ?? null;
+}
+
 // ------------------------------------------------------------------------------------------ templates
 
 export async function listSmsTemplates(db: Db, actor: AuthUser) {
   assertAuthorized(actor, "calls.place");
-  return withOrg(db, actor.orgId, (tx) => tx.select({ id: smsTemplates.id, name: smsTemplates.name, body: smsTemplates.body, dltTemplateId: smsTemplates.dltTemplateId }).from(smsTemplates).orderBy(smsTemplates.name).limit(200));
+  return withOrg(db, actor.orgId, (tx) => tx.select({ id: smsTemplates.id, name: smsTemplates.name, body: smsTemplates.body, dltTemplateId: smsTemplates.dltTemplateId, channel: smsTemplates.channel, subject: smsTemplates.subject }).from(smsTemplates).orderBy(smsTemplates.name).limit(200));
 }
 
 /** Saves a template, or updates the one with the same name. */
-export async function saveSmsTemplate(db: Db, actor: AuthUser, input: { name: string; body: string; dltTemplateId?: string | null }) {
+export async function saveSmsTemplate(db: Db, actor: AuthUser, input: { name: string; body: string; dltTemplateId?: string | null; channel?: string; subject?: string | null }) {
   assertAuthorized(actor, "calls.place");
+  const tplChannel: Channel = input.channel === "email" ? "email" : "sms";
   const name = clean(input.name).replace(/\s+/g, " ");
   if (!name || name.length > 80) throw new MessagingError("enter a name of up to 80 characters");
   const body = clean(input.body); checkBody(body);
-  const dltTemplateId = dlt(input.dltTemplateId);
+  const dltTemplateId = tplChannel === "sms" ? dlt(input.dltTemplateId) : null, subject = subj(input.subject, tplChannel);
   return withOrg(db, actor.orgId, async (tx) => {
-    const [row] = await tx.insert(smsTemplates).values({ orgId: actor.orgId, name, body, dltTemplateId, createdBy: actor.id })
-      .onConflictDoUpdate({ target: [smsTemplates.orgId, smsTemplates.name], set: { body, dltTemplateId } }).returning({ id: smsTemplates.id });
+    const [row] = await tx.insert(smsTemplates).values({ orgId: actor.orgId, name, body, dltTemplateId, channel: tplChannel, subject, createdBy: actor.id })
+      .onConflictDoUpdate({ target: [smsTemplates.orgId, smsTemplates.name], set: { body, dltTemplateId, channel: tplChannel, subject } }).returning({ id: smsTemplates.id });
     await writeAudit(tx, { orgId: actor.orgId, actorUserId: actor.id, action: "sms_template.save", entity: "sms_templates", entityId: row!.id, after: { name } });
     return row!;
   });

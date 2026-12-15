@@ -48,3 +48,18 @@ describe("sequenceStepProgress", () => {
     expect(sequenceStepProgress(1, [{ nextStep: 0, count: 1 }], [], { 1: 5 })).toEqual([{ step: 1, queued: 0, sent: 0, failed: 0, waiting: 0, replies: 5, responseRate: 0 }]);
   });
 });
+
+import { senderAddress, stripQuotedReply } from "./messaging";
+describe("e-mail replies", () => {
+  it("keeps what the person wrote and drops the quoted mail", () => {
+    expect(stripQuotedReply("Yes, call me at 5.\n\nOn Mon, 14 Dec 2026 at 10:00, Bizfy <a@b.com> wrote:\n> Thank you for your call")).toBe("Yes, call me at 5.");
+    expect(stripQuotedReply("Interested\n> old text")).toBe("Interested");
+    expect(stripQuotedReply("Yes call me\n\nOn Mon wrote:\n> x")).toBe("Yes call me");
+    expect(stripQuotedReply("Ok\r\n-----Original Message-----\r\nFrom: x")).toBe("Ok");
+  });
+  it("finds the sender address", () => {
+    expect(senderAddress("Asha Rao <Asha@Example.com>")).toBe("asha@example.com");
+    expect(senderAddress("asha@example.com")).toBe("asha@example.com");
+    expect(senderAddress("nobody")).toBe("");
+  });
+});

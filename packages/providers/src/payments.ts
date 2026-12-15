@@ -199,3 +199,32 @@ export function createPayments(config: PaymentsConfig) {
     },
   };
 }
+
+/** A refund read from a gateway notice: the references the payment may be stored under, the amount in minor units (cents/paise), and a key that makes the same notice count once. */
+export interface RefundNotice { refs: string[]; amountMinor: number; key: string }
+
+/**
+ * Flutterwave "refund.completed". The field names are written defensively (the dashboard docs were not reachable when this was written), so every
+ * likely name for the transaction is tried: tx_ref, the transaction id and flw_ref are what a top-up is stored under. Amounts are whole currency units.
+ */
+export function flutterwaveRefund(e: unknown): RefundNotice | null {
+  const x = e as { event?: unknown; type?: unknown; data?: Record<string, any> } | null;
+  const name = String(x?.event ?? x?.type ?? "");
+  const d = x?.data;
+  if (!d || !/^refund\.(completed|processed)$/.test(name)) return null;
+  if (d.status !== undefined && !/^(completed|successful|success)$/i.test(String(d.status))) return null;
+  const refs = [d.tx_ref, d.tx_id, d.transaction_id, d.flw_ref, d.transaction?.tx_ref, d.transaction?.id, d.transaction?.flw_ref]
+    .filter((v) => (typeof v === "string" && v) || typeof v === "number").map(String);
+  const amount = Number(d.amount_refunded ?? d.amount ?? d.refund_amount);
+  const key = String(d.id ?? d.refund_id ?? d.flw_ref ?? "");
+  if (!refs.length || !Number.isFinite(amount) || amount <= 0 || !key) return null;
+  return { refs: [...new Set(refs)], amountMinor: Math.round(amount * 100), key: `refund-${key}` };
+}
+
+/** Cryptomus tells a refund went through with the payment status "refund_paid" (the invoice uuid is the payment reference). */
+export function cryptomusRefund(e: Record<string, unknown> | null): RefundNotice | null {
+  if (!e || e.status !== "refund_paid" || typeof e.uuid !== "string" || !e.uuid) return null;
+  const amount = Number(e.payment_amount_usd !== undefined && e.currency === "USD" ? e.payment_amount_usd : e.amount);
+  if (!Number.isFinite(amount) || amount <= 0) return null;
+  return { refs: [e.uuid], amountMinor: Math.round(amount * 100), key: `refund-${e.uuid}` };
+}

@@ -17,14 +17,14 @@ export const smtpSummary = (c: SmtpConfig | null) => (c ? { configured: true as 
 
 const ADDRESS = /^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+$/;
 
-export async function sendEmail(cfg: SmtpConfig, m: { to: string; subject: string; text: string; html?: string }): Promise<{ messageId: string }> {
+export async function sendEmail(cfg: SmtpConfig, m: { to: string; subject: string; text: string; html?: string; replyTo?: string }): Promise<{ messageId: string }> {
   if (!ADDRESS.test(m.to)) throw new ProviderError("the e-mail address looks wrong", 400, "smtp");
   const transport = nodemailer.createTransport({
     host: cfg.host, port: cfg.port, secure: cfg.secure, auth: cfg.user ? { user: cfg.user, pass: cfg.pass ?? "" } : undefined,
     connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000,
   });
   try {
-    const r = await transport.sendMail({ from: cfg.from, to: m.to, subject: m.subject.replace(/[\r\n]+/g, " ").slice(0, 200), text: m.text, html: m.html });
+    const r = await transport.sendMail({ from: cfg.from, to: m.to, subject: m.subject.replace(/[\r\n]+/g, " ").slice(0, 200), text: m.text, html: m.html, ...(m.replyTo && ADDRESS.test(m.replyTo) ? { replyTo: m.replyTo } : {}) });
     return { messageId: String(r.messageId ?? "") };
   } catch (e) {
     throw new ProviderError(`the mail server refused it: ${e instanceof Error ? e.message.slice(0, 200) : "unknown error"}`, 502, "smtp");

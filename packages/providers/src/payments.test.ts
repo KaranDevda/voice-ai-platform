@@ -121,3 +121,23 @@ describe("Cashfree", () => {
     await expect(createPayments({}).cashfreeOrder({ amountMinor: 100, paymentId: "p", description: "d", email: "e@e.co", customerId: "u", returnUrl: "https://x" })).rejects.toThrow(/Cashfree is not set up/);
   });
 });
+
+import { cryptomusRefund, flutterwaveRefund } from "./payments";
+describe("refund notices", () => {
+  it("Flutterwave: reads a completed refund, in minor units, with every reference to try", () => {
+    const n = flutterwaveRefund({ event: "refund.completed", data: { id: 77, status: "completed", tx_ref: "T1", tx_id: 999, amount_refunded: 12.5 } });
+    expect(n).toEqual({ refs: ["T1", "999"], amountMinor: 1250, key: "refund-77" });
+  });
+  it("Flutterwave: ignores charges, failed refunds and notices without an amount", () => {
+    expect(flutterwaveRefund({ event: "charge.completed", data: { status: "successful" } })).toBeNull();
+    expect(flutterwaveRefund({ event: "refund.completed", data: { id: 1, status: "failed", tx_ref: "T", amount: 5 } })).toBeNull();
+    expect(flutterwaveRefund({ event: "refund.completed", data: { id: 1, tx_ref: "T" } })).toBeNull();
+    expect(flutterwaveRefund(null)).toBeNull();
+  });
+  it("Cryptomus: only refund_paid counts, by invoice uuid", () => {
+    expect(cryptomusRefund({ status: "refund_paid", uuid: "u1", amount: "10.00", currency: "USD" })).toEqual({ refs: ["u1"], amountMinor: 1000, key: "refund-u1" });
+    expect(cryptomusRefund({ status: "refund_process", uuid: "u1", amount: "10" })).toBeNull();
+    expect(cryptomusRefund({ status: "paid", uuid: "u1", amount: "10" })).toBeNull();
+    expect(cryptomusRefund({ status: "refund_paid", uuid: "u1", amount: "0" })).toBeNull();
+  });
+});
