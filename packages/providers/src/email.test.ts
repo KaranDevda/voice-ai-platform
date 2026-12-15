@@ -20,3 +20,35 @@ describe("SMTP settings", () => {
     await expect(sendEmail(cfg, { to: "not an address", subject: "x", text: "y" })).rejects.toThrow(/looks wrong/);
   });
 });
+
+import { renderEmailHtml } from "./email";
+describe("renderEmailHtml", () => {
+  it("puts the message in the layout, with paragraphs and clickable links", () => {
+    const h = renderEmailHtml({ brand: "Bizfy Voice AI", text: "Hi Asha,\n\nPay here: https://pay.example.com/x?a=1&b=2." });
+    expect(h).toContain("Bizfy Voice AI");
+    expect(h).toContain('<a href="https://pay.example.com/x?a=1&amp;b=2"');
+    expect(h.match(/<p /g)?.length).toBe(2);
+    expect(h).toContain("reply STOP");
+  });
+  it("never lets a message inject HTML", () => {
+    const h = renderEmailHtml({ brand: "<b>X</b>", text: "<script>alert(1)</script> \"hi\"" });
+    expect(h).not.toContain("<script>");
+    expect(h).toContain("&lt;script&gt;");
+    expect(h).toContain("&lt;b&gt;X&lt;/b&gt;");
+  });
+});
+
+describe("renderEmailHtml logo and contact lines", () => {
+  it("shows the logo from an attachment and the contact lines", () => {
+    const h = renderEmailHtml({ brand: "Bizfy", text: "Hi", logoCid: "bizfy-logo", website: "https://bizfy.example", support: "help@bizfy.example" });
+    expect(h).toContain('src="cid:bizfy-logo"');
+    expect(h).toContain('href="mailto:help@bizfy.example"');
+    expect(h).toContain("bizfy.example</a>");
+  });
+  it("refuses a strange logo id, a non-web address and a bad support address", () => {
+    const h = renderEmailHtml({ brand: "Bizfy", text: "Hi", logoCid: 'x" onerror="1', website: "javascript:alert(1)", support: "not an address" });
+    expect(h).not.toContain("cid:");
+    expect(h).not.toContain("javascript:");
+    expect(h).not.toContain("mailto:");
+  });
+});

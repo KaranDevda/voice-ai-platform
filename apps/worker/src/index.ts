@@ -9,9 +9,10 @@
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { rm } from "node:fs/promises";
+import { readFileSync } from "node:fs";
 import { resolve, sep } from "node:path";
 import { campaignTick, createDb, crmClaim, crmDone, dialToken, openCredentials, heartbeat, lowBalanceDue, lowBalanceSent, refreshExchangeRatesIfStale, saveTrunkHealthScheduled, trunkAlertDone, trunksDue, queueBookingReminders, smsDone, smsRound, listExpiredRecordings, listExpiredTranscripts, listPendingAnalysis, loadCallForAnalysis, purgeRecording, purgeTranscript, recordAnalysisFailure, reportDial, saveAnalysis, startPlatformSecrets } from "@voiceai/db";
-import { createAskG1, createPlivo, createTwilio, monitorSipEndpoints, S3Recordings, createWhatsApp, sendCrmWebhook, sendToCrm, type CrmProvider, sendEmail, smtpFromEnv, type LlmAdapter } from "@voiceai/providers";
+import { createAskG1, createPlivo, createTwilio, monitorSipEndpoints, S3Recordings, createWhatsApp, sendCrmWebhook, sendToCrm, type CrmProvider, sendEmail, renderEmailHtml, smtpFromEnv, type LlmAdapter } from "@voiceai/providers";
 import { analyzeCall } from "./analyze";
 import { renderTemplate } from "@voiceai/shared";
 
@@ -126,6 +127,9 @@ if (!plivoSms) log("texts are off: set PLIVO_AUTH_ID, PLIVO_AUTH_TOKEN and PLIVO
 /** WhatsApp (Meta Cloud API). Needs WHATSAPP_ACCESS_TOKEN and WHATSAPP_PHONE_NUMBER_ID; WHATSAPP_LANGUAGE (default en) is the template language. */
 const whatsapp = env("WHATSAPP_ACCESS_TOKEN") && env("WHATSAPP_PHONE_NUMBER_ID") ? createWhatsApp({ accessToken: env("WHATSAPP_ACCESS_TOKEN")!, phoneNumberId: env("WHATSAPP_PHONE_NUMBER_ID")!, language: env("WHATSAPP_LANGUAGE") }) : null;
 if (!whatsapp) log("WhatsApp is off: set WHATSAPP_ACCESS_TOKEN and WHATSAPP_PHONE_NUMBER_ID to send WhatsApp messages");
+/** The logo shown at the top of lead e-mails: EMAIL_LOGO_PATH, else the white Bizfy logo of the web app. No file = the brand name is written instead. */
+const emailLogo = (() => { for (const p of [env("EMAIL_LOGO_PATH"), resolve(process.cwd(), "../web/public/brand/bizfy-logo-white.png")]) { try { if (p) return readFileSync(p); } catch { /* try the next */ } } return null; })();
+const supportFromSmtp = () => { const f = smtpFromEnv()?.from ?? ""; return /<([^>]+)>/.exec(f)?.[1] ?? (f.includes("@") ? f : undefined); };
 async function runSms() {
   for (const m of await smsRound(db, 20)) {
     try {
@@ -135,7 +139,7 @@ async function runSms() {
         if (!smtp) throw new Error("E-mail is not set up on the server (SMTP)");
         if (!m.email) throw new Error("The lead has no e-mail address");
         const subject = renderTemplate(m.subject?.trim() || "Thank you for your call", { name: m.personName, fields: m.personFields }).replace(/\s+/g, " ").trim();
-        const sent = await sendEmail(smtp, { to: m.email, subject, text, replyTo: env("SMTP_REPLY_TO") });
+        const sent = await sendEmail(smtp, { to: m.email, subject, text, html: renderEmailHtml({ brand: env("EMAIL_BRAND") ?? "Bizfy Voice AI", text, accent: env("EMAIL_ACCENT"), logoCid: emailLogo ? "bizfy-logo" : undefined, website: env("EMAIL_WEBSITE"), support: env("EMAIL_SUPPORT") ?? supportFromSmtp() }), attachments: emailLogo ? [{ filename: "logo.png", content: emailLogo, cid: "bizfy-logo", contentType: "image/png" }] : undefined, replyTo: env("SMTP_REPLY_TO") });
         // The real Message-ID is kept so a reply (its In-Reply-To) can be matched to this lead.
         messageUuid = sent.messageId.replace(/^<|>$/g, "") || `email-${m.id}`;
       } else if (m.channel === "whatsapp") {
